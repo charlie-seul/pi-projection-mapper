@@ -136,6 +136,14 @@ Dans la section **Geometry**, le menu **Aspect** (16:9, 4:3, 1:1…) fixe le for
 - En recochant Ratio sur une fenêtre déjà déformée, le programme redresse doucement la forme. Si elle est trop déformée, il refuse : **Reset keystone**, puis recommence.
 - Le calcul suppose un projecteur « classique » (rapport de projection 1,3, axe au centre de l'image). C'est très juste pour une perspective modérée, approximatif pour une perspective extrême.
 
+**Vidéos en portrait.** Une fenêtre a un seul format (son **Aspect**). Une vidéo verticale dans une fenêtre horizontale serait coupée en haut et en bas, et arriverait donc en paysage. Pour l'éviter :
+
+- Quand tu ajoutes la **première vidéo** d'une fenêtre, le programme lit son format. Si la fenêtre est encore un rectangle droit, elle **prend le format de la vidéo** (portrait ou paysage) et garde à peu près la même surface. Un message sous la liste « Source » le confirme.
+- Si tu avais déjà déformé la fenêtre (calage fait), il n'y touche pas : il te signale que l'image sera coupée et te propose **↺ Reset window**.
+- Les formats **Aspect** en portrait (9:16, 3:4, 1:2) ne dépassent plus de l'écran.
+
+**↺ Reset window** (section Geometry) : remise à zéro. La fenêtre redevient un **rectangle droit, centré, au format de la vidéo en cours** (ou à son format actuel s'il n'y a pas de vidéo). Utile quand tu as trop tripoté : tu repars de zéro. Ton calage des coins est perdu (le programme demande confirmation). **Reset keystone** redresse la forme sans la déplacer ni changer son format.
+
 ### 7.6 Retirer la mire
 Remets le menu **Mire** sur **Off** : la vidéo (qui jouait déjà dessous) apparaît, exactement au même endroit.
 

@@ -274,16 +274,103 @@
     patchWindow(w.id, { quad }, { live });
   }
 
+  // Straighten the window into a flat rectangle of format `size`, keeping its centre and the area it covers (so
+  // switching to portrait makes it narrower and taller, not taller than the screen), and keeping it inside the canvas.
   function resetShape(w, size = w.size) {
-    const [cx, cy] = centroid(w.quad);
+    const [cx0, cy0] = centroid(w.quad);
     const d = (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]);
-    const width = (d(w.quad[0], w.quad[1]) + d(w.quad[3], w.quad[2])) / 2;
-    const height = (width * size.h) / size.w;
+    const curW = (d(w.quad[0], w.quad[1]) + d(w.quad[3], w.quad[2])) / 2;
+    const curH = (d(w.quad[0], w.quad[3]) + d(w.quad[1], w.quad[2])) / 2;
+    const ratio = size.w / size.h;
+    let width = curW > 8 && curH > 8 ? Math.sqrt(curW * curH * ratio) : 400;
+    let height = width / ratio;
+    const k = Math.min(1, (0.9 * state.canvas.w) / width, (0.9 * state.canvas.h) / height);
+    width *= k;
+    height *= k;
+    const cx = Math.min(Math.max(cx0, width / 2), state.canvas.w - width / 2);
+    const cy = Math.min(Math.max(cy0, height / 2), state.canvas.h - height / 2);
     const x = Math.round(cx - width / 2);
     const y = Math.round(cy - height / 2);
     const X = Math.round(x + width);
     const Y = Math.round(y + height);
     patchWindow(w.id, { size, quad: [[x, y], [X, y], [X, Y], [x, Y]] });
+  }
+
+  // ---- video format: portrait / landscape ----------------------------------
+  // A window has one fixed format (its Aspect). A portrait video in a landscape window would be cropped, so the window
+  // follows the video's format when the first video is added, and "Reset window" can restore it at any time.
+
+  const mediaUrl = (item) => (/^https?:\/\//i.test(item) ? item : '/media/' + encodeURIComponent(item));
+  const formatCache = new Map();
+  // Real pixel size of a video ({w, h}, rotation applied), read from its metadata; null if it cannot be read.
+  function probeFormat(item) {
+    if (formatCache.has(item)) return Promise.resolve(formatCache.get(item));
+    return new Promise((resolve) => {
+      const v = document.createElement('video');
+      v.preload = 'metadata';
+      v.muted = true;
+      let timer = null;
+      const done = (r) => {
+        clearTimeout(timer);
+        v.removeAttribute('src');
+        v.load();
+        if (r) formatCache.set(item, r);
+        resolve(r);
+      };
+      timer = setTimeout(() => done(null), 6000);
+      v.onloadedmetadata = () => done(v.videoWidth && v.videoHeight ? { w: v.videoWidth, h: v.videoHeight } : null);
+      v.onerror = () => done(null);
+      v.src = mediaUrl(item);
+    });
+  }
+  // Logical size of a window for a given width/height ratio: the short side is 360 (16:9 gives the usual 640x360).
+  const sizeFor = (r) => (r >= 1 ? { w: Math.round(360 * r), h: 360 } : { w: 360, h: Math.round(360 / r) });
+  const isFlat = (q) =>
+    Math.abs(q[0][1] - q[1][1]) <= 2 && Math.abs(q[3][1] - q[2][1]) <= 2 && Math.abs(q[0][0] - q[3][0]) <= 2 && Math.abs(q[1][0] - q[2][0]) <= 2;
+  const orientation = (f) => (f.h > f.w ? 'portrait' : f.w > f.h ? 'landscape' : 'square');
+
+  let fmtNote = { id: '', text: '' };
+  function setFmtNote(id, text) {
+    fmtNote = { id, text };
+    const w = sel();
+    $('fmtNote').textContent = w && w.id === id ? text : '';
+  }
+
+  // Called when a video is added to a window whose playlist was empty.
+  async function adaptFormat(id, item) {
+    const f = await probeFormat(item);
+    const w = win(id);
+    if (!f || !w) return;
+    const r = f.w / f.h;
+    if (Math.abs(r / (w.size.w / w.size.h) - 1) < 0.03) return setFmtNote(id, '');
+    if (isFlat(w.quad)) {
+      resetShape(w, sizeFor(r));
+      setFmtNote(id, `Window set to the video's format (${f.w}×${f.h}, ${orientation(f)}).`);
+    } else {
+      setFmtNote(id, `This video is ${f.w}×${f.h} (${orientation(f)}) but the window is ${w.size.w}×${w.size.h}: the picture is cropped. "Reset window" matches the video's format.`);
+    }
+  }
+
+  // Back to zero: a flat rectangle in the format of the video being played (else the window's own format), centred.
+  async function resetWindow(w) {
+    if (!confirm('Reset this window? It becomes a flat rectangle, centred, in the video\'s format. Its corner alignment is lost.')) return;
+    let r = w.size.w / w.size.h;
+    const s = status[w.id];
+    const item = w.playlist[s && w.playlist[s.idx] ? s.idx : 0];
+    if (item) {
+      const f = await probeFormat(item);
+      if (f) r = f.w / f.h;
+    }
+    const size = sizeFor(r);
+    const k = Math.min((0.4 * state.canvas.w) / size.w, (0.5 * state.canvas.h) / size.h);
+    const width = size.w * k;
+    const height = size.h * k;
+    const x = Math.round((state.canvas.w - width) / 2);
+    const y = Math.round((state.canvas.h - height) / 2);
+    const X = Math.round(x + width);
+    const Y = Math.round(y + height);
+    patchWindow(w.id, { size, quad: [[x, y], [X, y], [X, Y], [x, Y]], lockRatio: true });
+    setFmtNote(w.id, '');
   }
 
   // ---- rendering ----------------------------------------------------------
@@ -403,6 +490,7 @@
     setVal('wEnabled', w.enabled);
     setVal('wOutline', w.showOutline);
     setVal('wRatio', ratioLocked(w));
+    $('fmtNote').textContent = fmtNote.id === w.id ? fmtNote.text : '';
     setVal('wMire', w.mire || 'off');
     setVal('wMuted', w.muted);
     setVal('wVolume', Math.round(w.volume * 100));
@@ -613,14 +701,21 @@
 
   onWin('libAdd', 'click', (w) => {
     const v = $('libPick').value;
-    if (v) patchWindow(w.id, { playlist: [...w.playlist, v] }), renderPlaylist();
+    if (v) {
+      const first = w.playlist.length === 0;
+      patchWindow(w.id, { playlist: [...w.playlist, v] });
+      renderPlaylist();
+      if (first) adaptFormat(w.id, v);
+    }
   });
   onWin('urlAdd', 'click', (w) => {
     const v = $('urlIn').value.trim();
     if (/^https?:\/\//i.test(v)) {
+      const first = w.playlist.length === 0;
       patchWindow(w.id, { playlist: [...w.playlist, v] });
       $('urlIn').value = '';
       renderPlaylist();
+      if (first) adaptFormat(w.id, v);
     }
   });
 
@@ -641,6 +736,7 @@
   onWin('gShrink', 'click', (w) => scaleQuad(w, 1 / 1.05));
   onWin('gGrow', 'click', (w) => scaleQuad(w, 1.05));
   onWin('gReset', 'click', (w) => resetShape(w));
+  onWin('gResetAll', 'click', (w) => resetWindow(w));
   onWin('gCenter', 'click', (w) => {
     const [cx, cy] = centroid(w.quad);
     const dx = Math.round(state.canvas.w / 2 - cx);
