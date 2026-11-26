@@ -130,15 +130,36 @@ else
   $SUDO rm -f /etc/sudoers.d/projection-mapper-port2   # name used by earlier setups, superseded by the file above
 fi
 
+# Wi-Fi from the web UI: NetworkManager only trusts a local login session, so give the service user a narrow polkit rule.
+if command -v nmcli >/dev/null 2>&1 && [ -d /etc/polkit-1/rules.d ]; then
+  say "Allowing the web UI to scan and join Wi-Fi networks (polkit rule for $TARGET_USER)"
+  if [ "$DRY" = 1 ]; then
+    printf '+ install /etc/polkit-1/rules.d/50-projection-mapper-nm.rules (user %s)\n' "$TARGET_USER"
+  else
+    sed "s/__USER__/$TARGET_USER/g" "$DIR/scripts/polkit-nm.rules" | $SUDO tee /etc/polkit-1/rules.d/50-projection-mapper-nm.rules >/dev/null
+    $SUDO chmod 0644 /etc/polkit-1/rules.d/50-projection-mapper-nm.rules
+  fi
+fi
+
 # ---- 5. labwc: one Chromium per HDMI port -----------------------------------------------------------------------------------
 LABWC_DIR="$TARGET_HOME/.config/labwc"
 say "labwc configuration (window rules + old autostart cleanup)"
 run as_user mkdir -p "$LABWC_DIR"
 if [ ! -f "$LABWC_DIR/rc.xml" ]; then
   run as_user install -m 0644 "$DIR/scripts/labwc-rc.xml" "$LABWC_DIR/rc.xml"
+elif grep -q 'kiosk.sh --class' "$LABWC_DIR/rc.xml"; then
+  # An early version of our rc.xml had a "--" inside an XML comment, which makes labwc reject the whole file.
+  echo "replacing the earlier projection-mapper rc.xml (backup: rc.xml.bak-projection-mapper)"
+  run as_user cp -p "$LABWC_DIR/rc.xml" "$LABWC_DIR/rc.xml.bak-projection-mapper"
+  run as_user install -m 0644 "$DIR/scripts/labwc-rc.xml" "$LABWC_DIR/rc.xml"
 else
   echo "note: $LABWC_DIR/rc.xml already exists and was left untouched."
   echo "      To pin each Chromium to its HDMI port, merge the <windowRules> of scripts/labwc-rc.xml into it."
+fi
+# No mouse pointer on the projectors: an invisible cursor theme for the compositor.
+run as_user node "$DIR/scripts/make-blank-cursor.js" "$TARGET_HOME/.local/share/icons"
+if [ "$DRY" != 1 ] && ! grep -qs '^XCURSOR_THEME=' "$LABWC_DIR/environment"; then
+  as_user sh -c "echo 'XCURSOR_THEME=blank' >> '$LABWC_DIR/environment'"
 fi
 # The original project started Chromium from labwc's autostart. It is a systemd service now (so the UI can restart it).
 AUTOSTART="$LABWC_DIR/autostart"

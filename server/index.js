@@ -272,6 +272,135 @@ app.post('/api/audio', (req, res) => {
   });
 });
 
+// ---- Wi-Fi (NetworkManager) -------------------------------------------------
+// Lets you join another network from the control page. This service has no login session, so NetworkManager
+// only accepts its commands thanks to a polkit rule installed by scripts/install.sh (scripts/polkit-nm.rules).
+// Caveat: nmcli takes the password as an argument, so it is visible in `ps` on the Pi for a few seconds.
+const { promisify } = require('util');
+const execFileP = promisify(execFile);
+const NMCLI = '/usr/bin/nmcli';
+const nmcli = async (args, timeout = 60000) => (await execFileP(NMCLI, args, { timeout })).stdout;
+const errText = (e) => String((e && (e.stderr || e.message)) || e).trim().split('\n')[0].slice(0, 300);
+
+// `nmcli -t -e yes`: fields are separated by ':' and a literal ':' or '\' inside a field is escaped with '\'.
+function splitTerse(line) {
+  const f = [];
+  let cur = '';
+  for (let i = 0; i < line.length; i++) {
+    const c = line[i];
+    if (c === '\\' && i + 1 < line.length) cur += line[++i];
+    else if (c === ':') { f.push(cur); cur = ''; }
+    else cur += c;
+  }
+  f.push(cur);
+  return f;
+}
+
+async function wifiDevice() {
+  const out = await nmcli(['-t', '-e', 'yes', '-f', 'DEVICE,TYPE', 'device'], 10000);
+  for (const l of out.split('\n')) {
+    const [dev, type] = splitTerse(l);
+    if (type === 'wifi') return dev;
+  }
+  return null;
+}
+
+// Saved Wi-Fi profiles: [{ name, ssid }]
+async function savedWifi() {
+  const out = await nmcli(['-t', '-e', 'yes', '-f', 'NAME,TYPE', 'connection', 'show'], 10000);
+  const res = [];
+  for (const l of out.split('\n')) {
+    const [name, type] = splitTerse(l);
+    if (type !== '802-11-wireless') continue;
+    try {
+      const ssid = (await nmcli(['-e', 'no', '-g', '802-11-wireless.ssid', 'connection', 'show', 'id', name], 10000)).trim();
+      res.push({ name, ssid });
+    } catch (_) { /* profile vanished meanwhile */ }
+  }
+  return res;
+}
+
+async function wifiState(rescan) {
+  const dev = await wifiDevice();
+  if (!dev) return { available: false };
+  let list = '';
+  try {
+    list = await nmcli(['-t', '-e', 'yes', '-f', 'IN-USE,SSID,SIGNAL,SECURITY', 'device', 'wifi', 'list', 'ifname', dev, '--rescan', rescan ? 'yes' : 'no'], 30000);
+  } catch (_) { /* scan throttled or busy: show nothing new */ }
+  const saved = new Set((await savedWifi().catch(() => [])).map((s) => s.ssid));
+  const bySsid = new Map();
+  for (const l of list.split('\n')) {
+    const [inUse, ssid, signal, security] = splitTerse(l);
+    if (!ssid) continue; // hidden network: type its name instead
+    const n = { ssid, signal: Number(signal) || 0, security: security || '', inUse: inUse === '*', saved: saved.has(ssid) };
+    const old = bySsid.get(ssid);
+    if (!old || n.inUse || (!old.inUse && n.signal > old.signal)) bySsid.set(ssid, n);
+  }
+  const networks = [...bySsid.values()].sort((a, b) => (b.inUse - a.inUse) || (b.signal - a.signal));
+  let ip = '';
+  try {
+    ip = (await nmcli(['-e', 'no', '-g', 'IP4.ADDRESS', 'device', 'show', dev], 10000)).split('\n')[0].split('|')[0].split('/')[0].trim();
+  } catch (_) { /* no address yet */ }
+  const cur = networks.find((n) => n.inUse);
+  return { available: true, device: dev, current: cur ? { ssid: cur.ssid, signal: cur.signal, ip } : null, networks };
+}
+
+app.get('/api/wifi', async (req, res) => {
+  try {
+    res.json(await wifiState(req.query.rescan === '1'));
+  } catch (e) {
+    res.json({ available: false, error: errText(e) });
+  }
+});
+
+let wifiBusy = false;
+// POST /api/wifi/connect {"ssid": "...", "password": "..." (empty for a saved/open network), "hidden": false, "confirm": true}
+app.post('/api/wifi/connect', async (req, res) => {
+  const b = req.body || {};
+  if (!req.is('application/json') || b.confirm !== true) return res.status(400).json({ error: 'send JSON with "confirm": true' });
+  const ssid = typeof b.ssid === 'string' ? b.ssid : '';
+  const password = typeof b.password === 'string' ? b.password : '';
+  if (!ssid || Buffer.byteLength(ssid) > 32 || /[\x00-\x1f\x7f]/.test(ssid)) return res.status(400).json({ error: 'invalid network name' });
+  if (ssid.startsWith('-')) return res.status(400).json({ error: 'network names starting with "-" are not supported here' });
+  if (password && (/[\x00-\x1f\x7f]/.test(password) || !(password.length >= 8 && password.length <= 63) && !/^[0-9a-fA-F]{64}$/.test(password))) {
+    return res.status(400).json({ error: 'password must be 8 to 63 characters (WPA)' });
+  }
+  if (wifiBusy) return res.status(409).json({ error: 'a Wi-Fi change is already in progress' });
+  wifiBusy = true;
+  let dev = null;
+  let previous = '';
+  let before = [];
+  try {
+    dev = await wifiDevice();
+    if (!dev) return res.status(503).json({ error: 'no Wi-Fi adapter' });
+    previous = (await nmcli(['-e', 'no', '-g', 'GENERAL.CONNECTION', 'device', 'show', dev], 10000)).trim();
+    before = await savedWifi();
+    const existing = before.find((s) => s.ssid === ssid);
+    if (!password && existing) {
+      await nmcli(['--wait', '45', 'connection', 'up', 'id', existing.name, 'ifname', dev], 60000);
+    } else {
+      const args = ['--wait', '45', 'device', 'wifi', 'connect', ssid];
+      if (password) args.push('password', password);
+      args.push('ifname', dev);
+      if (b.hidden === true) args.push('hidden', 'yes');
+      await nmcli(args, 60000);
+    }
+    const st = await wifiState(false).catch(() => null);
+    return res.json({ ok: true, ssid, ip: st && st.current ? st.current.ip : '' });
+  } catch (e) {
+    const msg = errText(e).split(password || '\u0000').join('***');
+    // Roll back: remove the profile this attempt created, then go back to the previous network.
+    try {
+      const names = new Set(before.map((s) => s.name));
+      for (const s of await savedWifi()) if (!names.has(s.name)) await nmcli(['connection', 'delete', 'id', s.name], 15000).catch(() => {});
+      if (previous && previous !== '--') await nmcli(['--wait', '30', 'connection', 'up', 'id', previous, 'ifname', dev], 40000);
+    } catch (_) { /* NetworkManager will autoconnect to a known network anyway */ }
+    return res.status(500).json({ error: msg });
+  } finally {
+    wifiBusy = false;
+  }
+});
+
 // ---- scenes + trigger endpoints (for HomeSeer, Home Assistant, curl, ...) ----
 // Apply by id or case-insensitive name. GET is allowed so a plain URL works as a trigger.
 

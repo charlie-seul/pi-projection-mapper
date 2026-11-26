@@ -168,6 +168,18 @@
         </label>
       </div>
       <div id="audioNote" class="muted"></div>
+      <div class="row" id="wifiRow" hidden>
+        <label class="grow">Wi-Fi
+          <select id="wifiSsid" class="grow" title="Wi-Fi network this Pi is connected to"></select>
+        </label>
+        <button id="wifiScan" title="Scan for networks again">⟳</button>
+      </div>
+      <div class="row" id="wifiForm" hidden>
+        <input id="wifiName" class="grow" placeholder="Network name (hidden network)" autocomplete="off" hidden>
+        <input id="wifiPass" type="password" class="grow" placeholder="Password" autocomplete="new-password">
+        <button id="wifiConnect">Connect</button>
+      </div>
+      <div id="wifiNote" class="muted"></div>
       <div class="row">
         <button id="sysReboot" title="Restart the Raspberry Pi">↻ Reboot</button>
         <button id="sysShutdown" class="danger" title="Shut the Raspberry Pi down cleanly (safe to unplug afterwards)">⏻ Shutdown</button>

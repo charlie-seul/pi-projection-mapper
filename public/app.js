@@ -776,10 +776,100 @@
     });
   }
 
+  // Wi-Fi: pick a scanned network (or type a hidden one), enter its password, join it. Needs the polkit rule of install.sh.
+  function initWifi() {
+    const sel = $('wifiSsid');
+    const note = $('wifiNote');
+    const OTHER = '__other__';
+    let nets = [];
+    let current = '';
+    let busy = false;
+    const showForm = () => {
+      const other = sel.value === OTHER;
+      const n = nets.find((x) => x.ssid === sel.value);
+      $('wifiForm').hidden = !other && (!n || n.inUse);
+      $('wifiName').hidden = !other;
+      const pass = $('wifiPass');
+      pass.hidden = !other && !!n && n.security === '';
+      pass.placeholder = n && n.saved ? 'Password (leave empty to use the saved one)' : 'Password';
+    };
+    const load = (rescan) => {
+      if (busy) return Promise.resolve();
+      if (rescan) note.textContent = 'Scanning…';
+      return fetch('/api/wifi' + (rescan ? '?rescan=1' : ''))
+        .then((r) => r.json())
+        .then((w) => {
+          if (busy) return;
+          if (!w.available) {
+            $('wifiRow').hidden = true;
+            $('wifiForm').hidden = true;
+            note.textContent = '';
+            return;
+          }
+          $('wifiRow').hidden = false;
+          nets = w.networks;
+          current = w.current ? w.current.ssid : '';
+          const keep = sel.value;
+          sel.textContent = '';
+          const add = (value, label) => {
+            const o = document.createElement('option');
+            o.value = value;
+            o.textContent = label;
+            sel.appendChild(o);
+          };
+          nets.forEach((n) =>
+            add(n.ssid, `${n.ssid} · ${n.signal}%${n.security ? ' 🔒' : ''}${n.inUse ? ' · connected' : n.saved ? ' · saved' : ''}`));
+          add(OTHER, 'Other / hidden network…');
+          if (!w.current) add('', 'Not connected');
+          sel.value = keep && [...sel.options].some((o) => o.value === keep) ? keep : current || '';
+          note.textContent = w.current ? `Connected to ${w.current.ssid}${w.current.ip ? ' · ' + w.current.ip : ''}` : 'Not connected to a Wi-Fi network.';
+          showForm();
+        })
+        .catch(() => {});
+    };
+    load(false);
+    sel.addEventListener('focus', () => load(false));
+    sel.addEventListener('change', showForm);
+    $('wifiScan').addEventListener('click', () => load(true));
+    $('wifiConnect').addEventListener('click', () => {
+      const other = sel.value === OTHER;
+      const ssid = other ? $('wifiName').value.trim() : sel.value;
+      const password = $('wifiPass').value;
+      if (!ssid) return alert('Enter the network name.');
+      const host = location.hostname.endsWith('.local') ? location.hostname : 'videopi1.local';
+      if (!confirm(`Join "${ssid}"?\n\nIf this changes the network, this page stops responding: connect your computer to the same network, then open http://${host}:${location.port || 80}/ . If the Pi cannot join, it goes back to "${current || 'its previous network'}".`)) return;
+      busy = true;
+      $('wifiConnect').disabled = true;
+      note.textContent = `Connecting to ${ssid}… (up to a minute)`;
+      fetch('/api/wifi/connect', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ ssid, password, hidden: other, confirm: true }),
+      })
+        .then((r) => r.json().then((j) => (r.ok ? j : Promise.reject(new Error(j.error || r.status)))))
+        .then((j) => {
+          $('wifiPass').value = '';
+          note.textContent = `Connected to ${j.ssid}${j.ip ? ' · ' + j.ip : ''}.`;
+        })
+        .catch((e) => {
+          note.textContent =
+            e instanceof TypeError
+              ? `Connection lost (normal if the network changed). Reconnect your computer to the same network and open http://${host}:${location.port || 80}/`
+              : 'Could not connect: ' + e.message;
+        })
+        .finally(() => {
+          busy = false;
+          $('wifiConnect').disabled = false;
+          setTimeout(() => load(false), 3000);
+        });
+    });
+  }
+
   addEventListener('resize', renderOverlay);
   loadPreview(true);
   connect();
   initPort2();
   initSystem();
   initAudio();
+  initWifi();
 })();

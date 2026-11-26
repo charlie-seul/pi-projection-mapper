@@ -1,0 +1,15 @@
+// Lets the projection-mapper service user change Wi-Fi from the web UI.
+// NetworkManager normally asks for a local, active login session; the service has none.
+// Installed to /etc/polkit-1/rules.d/ by scripts/install.sh, which replaces __USER__ with the service user.
+// Scope: only this user, only the actions needed to scan and join Wi-Fi networks.
+polkit.addRule(function (action, subject) {
+  var allowed = [
+    "org.freedesktop.NetworkManager.wifi.scan",
+    "org.freedesktop.NetworkManager.network-control",
+    "org.freedesktop.NetworkManager.settings.modify.system",
+    "org.freedesktop.NetworkManager.settings.modify.own"
+  ];
+  if (subject.user === "__USER__" && allowed.indexOf(action.id) !== -1) {
+    return polkit.Result.YES;
+  }
+});
