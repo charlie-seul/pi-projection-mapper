@@ -198,7 +198,7 @@ cat <<EOF
 Control UI:        http://$HOST.local:3000/
 Second output:     flip "Port 2" in the UI, then use http://$HOST.local:3001/
 Display session:   sudo reboot   (plug the HDMI display(s) in first; check ports/audio in the "Raspberry Pi" card)
-Security:          the UI has no authentication: keep the Pi on a trusted network.
+Security:          shared password, default 'projectionmapper': change it in $DIR/password.txt (applies at once). Keep the Pi on a trusted network.
 EOF
 [ "$DRY" = 1 ] && echo "(dry run: nothing was changed)"
 exit 0

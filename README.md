@@ -90,14 +90,15 @@ Environment: `PORT` (3000), `DATA_DIR` (`./data`, holds `state.json`), `MEDIA_DI
 
 ## Triggering scenes from other systems
 
-Plain HTTP, GET or POST (so it works from HomeSeer, Home Assistant, a motion-sensor script, `curl`...). A scene is
+Plain HTTP, GET or POST (so it works from HomeSeer, Home Assistant, a motion-sensor script, `curl`...), with the
+password as HTTP Basic auth (any user name; see *Security*). A scene is
 matched by id or case-insensitive name; applying it restarts its clips from the first item.
 
 ```bash
-curl http://pi.local:3000/api/scenes                  # list scenes
-curl http://pi.local:3000/api/scenes/Scary/apply      # apply a scene (URL-encode spaces: Jump%20Scare)
-curl http://pi.local:3000/api/blackout/on             # or /off
-curl http://pi.local:3000/api/pause                   # or /play (all windows)
+curl -u :projectionmapper http://pi.local:3000/api/scenes                  # list scenes
+curl -u :projectionmapper http://pi.local:3000/api/scenes/Scary/apply      # apply a scene (URL-encode spaces: Jump%20Scare)
+curl -u :projectionmapper http://pi.local:3000/api/blackout/on             # or /off
+curl -u :projectionmapper http://pi.local:3000/api/pause                   # or /play (all windows)
 ```
 
 ## Performance tips for the Pi
@@ -122,8 +123,21 @@ live dropped-frame counts under the player so you can tune. Dropped frames are p
 
 ## Security
 
-There is **no authentication**: anyone on the network can reach the control UI and upload files. The trigger endpoints are unauthenticated too. Keep it on a
-trusted LAN (or firewall/VPN it). The server only serves files from `MEDIA_DIR` and restricts uploads to video extensions.
+The control page, the API, the media and the WebSocket sit behind **one shared password** (HTTP Basic auth: the browser
+asks once and remembers it; any user name works). The default is **`projectionmapper`**, so **change it**.
+
+- It lives on the first line of `password.txt` in the project folder (created on first start, ignored by git). Edit the
+  file and the change applies at once, no restart: `echo 'my new password' > ~/pi-projection-mapper/password.txt`.
+  An empty first line turns the password off. The page shows a reminder until you change the default.
+- Requests made from the Pi itself (the kiosk browsers) are never asked, so the projectors keep working.
+- Scripts and home-automation systems send it with their request: `curl -u :projectionmapper http://pi.local:3000/...`,
+  or `http://user:projectionmapper@pi.local:3000/...` in HomeSeer. (Do not open the *page* with the password in its
+  address: use the browser's own prompt.)
+- Ten wrong passwords in a minute lock that address out for a minute. The WebSocket accepts only the page's own origin,
+  so a web page from another site cannot drive the Pi.
+- It is plain HTTP on a trusted network: anyone who can sniff the network can read the password. It keeps casual visitors
+  and stray web pages out. Do not expose the Pi to the internet. Uploads accept video and image types only (images are
+  checked), each file up to 2 GB (`MAX_UPLOAD_MB`).
 
 ## Layout
 

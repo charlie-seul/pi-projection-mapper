@@ -1,5 +1,7 @@
 node_modules/
 data/
+data2/
 media/*
 !media/.gitkeep
 *.log
+password.txt

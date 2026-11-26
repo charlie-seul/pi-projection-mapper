@@ -170,7 +170,7 @@ Si tu veux juste **une ou plusieurs vidéos en boucle, en plein écran, sans auc
 
 **Tes fenêtres mappées sont mises en pause et cachées** tant que le lecteur est allumé (elles ne consomment plus rien) : éteins **On** et ton mapping revient exactement comme avant. Rien n'est effacé.
 
-Le lecteur est **par sortie** : PORT 1 et PORT 2 ont chacun le leur. Il n'est pas disponible pendant le mode *Span* expérimental. On peut aussi l'allumer ou l'éteindre depuis un autre système (HomeSeer, Home Assistant…) avec ces adresses : `http://videopi1.local:3000/api/player/on` et `/api/player/off` (idem sur le port 3001 pour PORT 2).
+Le lecteur est **par sortie** : PORT 1 et PORT 2 ont chacun le leur. Il n'est pas disponible pendant le mode *Span* expérimental. On peut aussi l'allumer ou l'éteindre depuis un autre système (HomeSeer, Home Assistant…) avec ces adresses : `http://videopi1.local:3000/api/player/on` et `/api/player/off` (idem sur le port 3001 pour PORT 2). Ces appels doivent envoyer le mot de passe (voir la section 15) : `curl -u :projectionmapper http://videopi1.local:3000/api/player/on`.
 
 ### 7.10 Mettre des photos
 Tu peux mélanger des **photos** et des vidéos dans la liste d'une fenêtre ou du lecteur plein écran.
@@ -227,6 +227,8 @@ http://videopi1.local:3000/api/scenes/Mon%20scene/apply   applique la scène
 http://videopi1.local:3000/api/blackout/on                noir total (et /off pour revenir)
 http://videopi1.local:3000/api/pause                      tout en pause (et /play)
 ```
+
+Ces liens demandent **le mot de passe** (section 15). Un système domotique l'envoie avec la requête : `curl -u :projectionmapper "http://videopi1.local:3000/api/blackout/on"`, ou, dans HomeSeer, `http://utilisateur:projectionmapper@videopi1.local:3000/api/blackout/on` (n'importe quel nom d'utilisateur). N'ouvre pas la *page* avec le mot de passe dans l'adresse : utilise la fenêtre de connexion du navigateur.
 
 ---
 
@@ -357,7 +359,8 @@ Le pointeur est **invisible** sur les projecteurs. Tu pilotes tout depuis la pag
 
 ## 15. Pour aller plus loin
 
-- **Sécurité** : la page n'a **pas de mot de passe**. Toute personne sur le même réseau peut la modifier (et éteindre le Pi). Garde le Pi sur un réseau de confiance et ne l'expose pas sur internet.
+- **Mot de passe** : la page, l'API et les vidéos sont protégées par **un mot de passe partagé**. Par défaut c'est **`projectionmapper`** : le navigateur le demande une fois puis s'en souvient (le nom d'utilisateur n'a pas d'importance). **Change-le** : il est sur la première ligne du fichier `password.txt` dans le dossier du projet sur le Pi. Par exemple, depuis ton ordinateur : `ssh videopi1 "echo 'mon nouveau mot de passe' > ~/pi-projection-mapper/password.txt"`. C'est pris en compte **tout de suite**, sans redémarrer. Un fichier vide = pas de mot de passe. Un rappel s'affiche dans la carte Raspberry Pi tant que tu gardes celui par défaut. Si tu l'oublies, relis le fichier sur le Pi. L'écran branché sur le Pi lui-même n'est jamais bloqué.
+- **Sécurité** : le mot de passe circule en clair sur ton réseau (HTTP) : il tient à l'écart les curieux et les pages web étrangères, pas un pirate qui écoute le réseau. Garde le Pi sur un réseau de confiance et ne l'expose pas sur internet.
 - **Sauvegarde** : tes réglages sont dans `data/state.json` et tes vidéos dans `media/` (dans le dossier du projet sur le Pi). Pour sauvegarder, copie ces deux éléments.
 - **Installer un nouveau Pi** : voir le [README](../README.md) (une seule commande, `scripts/install.sh`).
 

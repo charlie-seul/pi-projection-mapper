@@ -950,6 +950,13 @@
           // Low 4 bits = happening now (under-voltage, freq capped, throttled, soft temp limit).
           if (s.throttled && (s.throttled & 0xf)) lines.push('⚠ power/thermal limit active (0x' + s.throttled.toString(16) + ')');
           info.textContent = lines.filter(Boolean).join('\n');
+          // remind people to change the shared password until they have
+          const note = $('authNote');
+          note.hidden = s.passwordMode === 'custom' || !s.passwordMode;
+          note.textContent =
+            s.passwordMode === 'none'
+              ? 'No password: anyone on this network can control the outputs. Put one on the first line of password.txt in the project folder on the Pi.'
+              : 'Default password in use (projectionmapper). Change it: put your own on the first line of password.txt in the project folder on the Pi. It applies at once.';
         })
         .catch(() => {
           temp.textContent = 'offline';

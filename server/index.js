@@ -18,6 +18,7 @@ const {
   IMAGE_EXT, MEDIA_EXT,
 } = require('./state');
 const Span = require('../public/span.js'); // shared with the output page (experimental span mode)
+const { createAuth, originOk } = require('./auth');
 
 const PORT = Number(process.env.PORT || 3000);
 const ROOT = path.join(__dirname, '..');
@@ -55,6 +56,12 @@ function saveSoon() {
 // ---- http ----------------------------------------------------------------
 
 const app = express();
+// Everything below (pages, API, media, WebSocket) needs the shared password, except requests from the Pi itself.
+// The password lives in password.txt (see server/auth.js): edit the file to change it, empty it to turn it off.
+const PASSWORD_FILE = path.resolve(process.env.PASSWORD_FILE || path.join(ROOT, 'password.txt'));
+const auth = createAuth({ file: PASSWORD_FILE, trustLocalhost: process.env.PM_TRUST_LOCALHOST !== '0' });
+auth.ensureFile();
+app.use(auth.middleware);
 app.use(express.json({ limit: '1mb' }));
 app.use(express.static(path.join(ROOT, 'public')));
 app.use('/media', express.static(MEDIA_DIR, { acceptRanges: true }));
@@ -74,7 +81,9 @@ function safeName(name) {
   return path.basename(name).replace(/[^\w.\- ()]/g, '_');
 }
 
+const MAX_UPLOAD_MB = Number(process.env.MAX_UPLOAD_MB) > 0 ? Number(process.env.MAX_UPLOAD_MB) : 2048; // per file
 const upload = multer({
+  limits: { fileSize: MAX_UPLOAD_MB * 1024 * 1024, files: 30 },
   storage: multer.diskStorage({
     destination: MEDIA_DIR,
     filename: (_req, file, cb) => cb(null, safeName(file.originalname)),
@@ -127,7 +136,10 @@ function shrinkImage(file, cb) {
 
 app.post('/api/media', (req, res) => {
   upload.array('files')(req, res, (err) => {
-    if (err) return res.status(400).json({ error: err.message });
+    if (err) {
+      if (err.code === 'LIMIT_FILE_SIZE') return res.status(413).json({ error: `File too large (limit ${MAX_UPLOAD_MB} MB)` });
+      return res.status(400).json({ error: err.message });
+    }
     const all = (req.files || []).map((f) => f.path);
     // an "image" whose content does not match its extension is deleted, never handed to ffmpeg
     const rejected = all.filter((f) => IMAGE_EXT.test(f) && !looksLikeImage(f));
@@ -238,6 +250,7 @@ app.get('/api/system', (_req, res) => {
       uptimeS: Math.round(os.uptime()),
       throttled: m ? parseInt(m[1], 16) : null,
       displays: readDisplays(),
+      passwordMode: auth.mode(), // 'default' | 'custom' | 'none'
     });
   });
 });
@@ -614,7 +627,17 @@ for (const m of ['get', 'post']) {
 // ---- websocket -----------------------------------------------------------
 
 const server = http.createServer(app);
-const wss = new WebSocketServer({ server, path: '/ws' });
+const wss = new WebSocketServer({
+  server,
+  path: '/ws',
+  // Same password as the pages, and only the page's own origin: a web page from another site cannot drive the Pi.
+  verifyClient: (info, done) => {
+    if (!originOk(info.origin, info.req.headers.host)) return done(false, 403, 'Forbidden origin');
+    const r = auth.check(info.req);
+    if (r.ok) return done(true);
+    done(false, r.status, r.status === 429 ? 'Too many attempts' : 'Password required', r.status === 401 ? { 'WWW-Authenticate': 'Basic realm="Projection Mapper"' } : {});
+  },
+});
 
 function broadcast(msg, except) {
   const data = JSON.stringify(msg);
@@ -660,7 +683,11 @@ wss.on('connection', (ws) => {
         break;
       }
       case 'addWindow': {
-        const w = sanitizeWindow({ ...defaultWindow(state.windows.length + 1), ...(msg.window || {}) });
+        // lowest free "Window N": naming by count gave two "Window 3" after a deletion
+        const used = new Set(state.windows.map((x) => x.name));
+        let n = 1;
+        while (used.has('Window ' + n)) n += 1;
+        const w = sanitizeWindow({ ...defaultWindow(n), ...(msg.window || {}) });
         state.windows.push(w);
         saveSoon();
         broadcast({ type: 'windows', windows: state.windows });
