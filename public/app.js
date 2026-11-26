@@ -564,8 +564,16 @@
       // Switching the lock on: reshape the quad once so the picture is not already squashed.
       const [f, u0, v0] = intrinsics();
       const q = Homography.fitAspect(w.quad, w.size.w / w.size.h, f, u0, v0);
-      if (q) patch.quad = q;
-      else alert('The shape is too distorted to correct automatically. Use "Reset keystone", then pull the corners again.');
+      // Accept only a gentle correction: every corner moves less than 12% of the canvas width and stays on the canvas.
+      const gentle = q && q.every(([x, y], i) =>
+        Math.hypot(x - w.quad[i][0], y - w.quad[i][1]) < 0.12 * state.canvas.w &&
+        x >= 0 && y >= 0 && x <= state.canvas.w && y <= state.canvas.h);
+      if (gentle) {
+        patch.quad = q;
+      } else {
+        el.checked = false; // keep the lock off rather than snapping the corners later
+        return alert('The shape is too distorted to be corrected automatically, so Ratio stays off. Use "Reset keystone", then turn Ratio on and pull the corners again.');
+      }
     }
     patchWindow(w.id, patch);
   });

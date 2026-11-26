@@ -129,6 +129,13 @@ Astuce : tamise la lumière de la pièce et règle les coins **un par un**. Quan
 
 Dans la section **Geometry**, le menu **Aspect** (16:9, 4:3, 1:1…) fixe le format de la fenêtre. Choisis celui de ta vidéo pour qu'elle ne soit pas déformée.
 
+**La case Ratio** (en haut du panneau de la fenêtre, cochée par défaut) garde ce format **pendant que tu déformes en perspective**. Sans elle, tirer un coin peut écraser ou étirer l'image sans que tu t'en aperçoives. Avec elle, le coin que tu tires **glisse vers la position la plus proche qui garde le bon format** : il ne suit donc pas toujours exactement la souris.
+
+- Pour **tirer un coin librement**, maintiens **Alt** pendant que tu glisses, ou décoche Ratio.
+- Ta surface réelle n'a pas le même format que ta vidéo (par exemple 4:3 pour une vidéo 16:9) ? Change d'abord **Aspect**, sinon un coin ne pourra pas atteindre le coin réel.
+- En recochant Ratio sur une fenêtre déjà déformée, le programme redresse doucement la forme. Si elle est trop déformée, il refuse : **Reset keystone**, puis recommence.
+- Le calcul suppose un projecteur « classique » (rapport de projection 1,3, axe au centre de l'image). C'est très juste pour une perspective modérée, approximatif pour une perspective extrême.
+
 ### 7.6 Retirer la mire
 Remets le menu **Mire** sur **Off** : la vidéo (qui jouait déjà dessous) apparaît, exactement au même endroit.
 
