@@ -145,6 +145,12 @@
         <span id="sysTemp" class="pill" title="CPU temperature">–</span>
       </div>
       <div id="sysInfo" class="mono muted">loading…</div>
+      <div class="row" id="audioRow">
+        <label class="grow">Audio out (this display)
+          <select id="audioSink" class="grow" title="Sound output used by this display's browser"></select>
+        </label>
+      </div>
+      <div id="audioNote" class="muted"></div>
       <div class="row">
         <button id="sysReboot" title="Restart the Raspberry Pi">↻ Reboot</button>
         <button id="sysShutdown" class="danger" title="Shut the Raspberry Pi down cleanly (safe to unplug afterwards)">⏻ Shutdown</button>

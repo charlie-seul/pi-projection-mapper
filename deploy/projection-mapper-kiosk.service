@@ -1,0 +1,15 @@
+[Unit]
+Description=Pi Projection Mapper kiosk (Chromium on output 1)
+Wants=projection-mapper.service
+After=projection-mapper.service labwc-kiosk.service
+
+[Service]
+Type=simple
+User=__USER__
+Environment=XDG_RUNTIME_DIR=/run/user/__UID__
+ExecStart=__DIR__/scripts/kiosk.sh http://localhost:3000/output.html 1
+Restart=on-failure
+RestartSec=3
+
+[Install]
+WantedBy=graphical.target

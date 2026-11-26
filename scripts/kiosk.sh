@@ -21,6 +21,20 @@ fi
 BROWSER="$(command -v chromium-browser || command -v chromium || true)"
 [ -z "$BROWSER" ] && { echo "chromium not found (sudo apt install chromium-browser)"; exit 1; }
 
+# Audio: optional per-display output chosen in the control UI (data/audio-sink for slot 1, data<slot>/audio-sink
+# otherwise). Chromium follows PULSE_SINK; if the device is not there (e.g. HDMI display not connected yet)
+# wait a little, then fall back to the system default rather than starting silent.
+APPDIR="$(cd "$(dirname "$0")/.." && pwd)"
+SINKFILE="$APPDIR/data$([ "$SLOT" = "1" ] || echo "$SLOT")/audio-sink"
+if [ -s "$SINKFILE" ] && command -v pactl >/dev/null 2>&1; then
+  want="$(head -n1 "$SINKFILE")"
+  for _ in $(seq 1 20); do
+    if pactl list short sinks 2>/dev/null | cut -f2 | grep -qxF "$want"; then export PULSE_SINK="$want"; break; fi
+    sleep 1
+  done
+  [ -z "${PULSE_SINK:-}" ] && echo "kiosk: audio output '$want' not found, using the system default" >&2
+fi
+
 # Wait for the server so we don't start on an error page.
 for _ in $(seq 1 60); do curl -fs "${URL%/output.html}/api/state" >/dev/null && break; sleep 1; done
 

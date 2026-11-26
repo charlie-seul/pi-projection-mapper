@@ -11,6 +11,8 @@ Environment=PORT=3001
 Environment=DATA_DIR=__DIR__/data2
 Environment=MEDIA_DIR=__DIR__/media
 Environment="INSTANCE_LABEL=Port 2"
+Environment=KIOSK_UNIT=projection-mapper-2-kiosk.service
+Environment=XDG_RUNTIME_DIR=/run/user/__UID__
 ExecStart=/usr/bin/node server/index.js
 Restart=always
 RestartSec=2

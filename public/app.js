@@ -665,6 +665,7 @@
           const lines = [
             `${s.hostname}.local`,
             ...s.ips.map((i) => `${i.address}  (${i.iface})`),
+            ...(s.displays || []).map((d) => `${d.name}: ${d.status || '?'}${d.status === 'connected' && d.mode ? ' ' + d.mode : ''}`),
             `CPU load ${s.load.map((x) => x.toFixed(2)).join(' ')}` +
               (s.freqMHz ? ` · ${Math.round(s.freqMHz)} MHz` : '') + (s.governor ? ` ${s.governor}` : ''),
             `RAM ${fmtBytes(s.memTotal - s.memAvail)} / ${fmtBytes(s.memTotal)}`,
@@ -699,9 +700,64 @@
     $('sysShutdown').addEventListener('click', () => power('shutdown', 'Shut down'));
   }
 
+  // ---- audio output of this display ----------------------------------------
+  function initAudio() {
+    const sel = $('audioSink');
+    const note = $('audioNote');
+    let busy = false;
+    const load = () =>
+      fetch('/api/audio')
+        .then((r) => r.json())
+        .then((a) => {
+          if (busy) return;
+          if (!a.available) {
+            $('audioRow').hidden = true;
+            note.textContent = 'Audio server not running: no output selection.';
+            return;
+          }
+          $('audioRow').hidden = false;
+          sel.textContent = '';
+          const add = (value, label) => {
+            const o = document.createElement('option');
+            o.value = value;
+            o.textContent = label;
+            sel.appendChild(o);
+          };
+          add('', 'Auto (system default)');
+          a.sinks.forEach((s) => add(s.name, s.description + (s.name === a.default ? ' · default' : '')));
+          // A saved choice whose device is gone (e.g. HDMI unplugged) stays visible instead of silently changing.
+          if (a.current && !a.sinks.some((s) => s.name === a.current)) add(a.current, a.current + ' (not available now)');
+          sel.value = a.current;
+          note.textContent = a.sinks.length ? '' : 'No audio output detected (an HDMI display must be connected for HDMI sound).';
+        })
+        .catch(() => {});
+    load();
+    sel.addEventListener('focus', load); // re-scan when opened: picks up a freshly plugged display
+    sel.addEventListener('change', () => {
+      if (!confirm("Switch this display's audio output? Its browser restarts (a few seconds of black).")) {
+        busy = false;
+        return load();
+      }
+      busy = true;
+      fetch('/api/audio', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ sink: sel.value }),
+      })
+        .then((r) => r.json().then((j) => (r.ok ? j : Promise.reject(new Error(j.error || r.status)))))
+        .then((j) => (note.textContent = j.restarted ? 'Saved. This display is restarting…' : 'Saved. Applies when this display starts.'))
+        .catch((e) => alert('Audio: ' + e.message))
+        .finally(() => {
+          busy = false;
+          setTimeout(load, 4000);
+        });
+    });
+  }
+
   addEventListener('resize', renderOverlay);
   loadPreview(true);
   connect();
   initPort2();
   initSystem();
+  initAudio();
 })();

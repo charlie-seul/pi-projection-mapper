@@ -141,6 +141,20 @@ function memAvailable() {
   return m ? Number(m[1]) * 1024 : os.freemem();
 }
 
+// HDMI/DSI connectors as the kernel sees them (read-only, no root needed): "connected" / "disconnected".
+function readDisplays() {
+  const out = [];
+  try {
+    for (const d of fs.readdirSync('/sys/class/drm')) {
+      const m = /^card\d+-((?:HDMI-A|DSI|Composite)-\d+)$/.exec(d);
+      if (!m) continue;
+      const mode = (readTxt(`/sys/class/drm/${d}/modes`) || '').split('\n')[0] || null;
+      out.push({ name: m[1], status: readTxt(`/sys/class/drm/${d}/status`), mode });
+    }
+  } catch { /* no DRM info available */ }
+  return out;
+}
+
 app.get('/api/system', (_req, res) => {
   const ips = [];
   for (const [iface, list] of Object.entries(os.networkInterfaces())) {
@@ -168,6 +182,7 @@ app.get('/api/system', (_req, res) => {
       disk,
       uptimeS: Math.round(os.uptime()),
       throttled: m ? parseInt(m[1], 16) : null,
+      displays: readDisplays(),
     });
   });
 });
@@ -186,6 +201,62 @@ app.post('/api/system/:action', (req, res) => {
   execFile('/usr/bin/sudo', ['-n', SYSTEMCTL, cmd], { timeout: 20000 }, (err, _out, stderr) => {
     if (err) return res.status(500).json({ error: String(stderr || err.message).trim() });
     res.json({ ok: true, action: req.params.action });
+  });
+});
+
+// ---- audio output of this display ------------------------------------------
+// Each output's Chromium sends its sound to one PipeWire/PulseAudio sink. The choice is stored in
+// DATA_DIR/audio-sink (empty/absent = system default) and read by scripts/kiosk.sh, which exports it as
+// PULSE_SINK when the browser starts, so changing it restarts this output's kiosk unit.
+// Sinks come from the audio server, so the list adapts to the hardware: HAT / HDMI (when a display is
+// connected) / the 3.5 mm jack of a Pi 4.
+const AUDIO_FILE = path.join(DATA_DIR, 'audio-sink');
+const KIOSK_UNIT = process.env.KIOSK_UNIT || '';
+const PULSE_ENV = { ...process.env, XDG_RUNTIME_DIR: process.env.XDG_RUNTIME_DIR || `/run/user/${process.getuid()}` };
+
+function listSinks(cb) {
+  execFile('pactl', ['list', 'sinks'], { env: PULSE_ENV, timeout: 5000 }, (err, out) => {
+    if (err) return cb(err);
+    const sinks = [];
+    for (const block of String(out).split(/\n(?=Sink #)/)) {
+      const n = /^\s*Name: (.+)$/m.exec(block);
+      const d = /^\s*Description: (.+)$/m.exec(block);
+      if (n) sinks.push({ name: n[1].trim(), description: d ? d[1].trim() : n[1].trim() });
+    }
+    cb(null, sinks);
+  });
+}
+
+app.get('/api/audio', (_req, res) => {
+  listSinks((err, sinks) => {
+    const current = (readTxt(AUDIO_FILE) || '').split('\n')[0];
+    if (err) return res.json({ available: false, sinks: [], current, canRestart: !!KIOSK_UNIT });
+    execFile('pactl', ['get-default-sink'], { env: PULSE_ENV, timeout: 5000 }, (_e, def) =>
+      res.json({ available: true, sinks, current, default: String(def || '').trim(), canRestart: !!KIOSK_UNIT }));
+  });
+});
+
+// POST /api/audio {"sink": "<name>" | ""}
+app.post('/api/audio', (req, res) => {
+  const sink = req.body && typeof req.body.sink === 'string' ? req.body.sink : null;
+  if (sink === null) return res.status(400).json({ error: 'send JSON {"sink": "<name>" or ""}' });
+  listSinks((err, sinks) => {
+    if (err) return res.status(503).json({ error: 'audio server not available' });
+    if (sink !== '' && !sinks.some((s) => s.name === sink)) return res.status(400).json({ error: 'unknown audio output' });
+    try {
+      if (sink === '') fs.rmSync(AUDIO_FILE, { force: true });
+      else fs.writeFileSync(AUDIO_FILE, sink + '\n');
+    } catch (e) {
+      return res.status(500).json({ error: 'could not save: ' + e.message });
+    }
+    if (!KIOSK_UNIT) return res.json({ ok: true, restarted: false });
+    execFile(SYSTEMCTL, ['is-active', KIOSK_UNIT], (_e, out) => {
+      if (String(out).trim() !== 'active') return res.json({ ok: true, restarted: false });
+      execFile('/usr/bin/sudo', ['-n', SYSTEMCTL, 'restart', KIOSK_UNIT], { timeout: 20000 }, (e2, _o, stderr) => {
+        if (e2) return res.status(500).json({ error: 'saved, but restart failed: ' + String(stderr || e2.message).trim() });
+        res.json({ ok: true, restarted: true });
+      });
+    });
   });
 });
 

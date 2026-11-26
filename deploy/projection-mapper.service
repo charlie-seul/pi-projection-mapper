@@ -8,6 +8,9 @@ User=__USER__
 WorkingDirectory=__DIR__
 Environment=PORT=3000
 Environment=PORT2_CONTROL=1
+# Output 1's browser runs as its own unit so the UI can restart it (audio output change).
+Environment=KIOSK_UNIT=projection-mapper-kiosk.service
+Environment=XDG_RUNTIME_DIR=/run/user/__UID__
 ExecStart=/usr/bin/node server/index.js
 Restart=always
 RestartSec=2
