@@ -27,7 +27,32 @@ Built for Halloween rear-projection onto small windows, but works for any multi-
 The Pi runs a small Node server and a fullscreen Chromium pointed at `/output.html`. Everything else is
 configured from `http://<pi-hostname>.local:3000/`.
 
-## Install on a Raspberry Pi (Pi OS Bookworm, desktop)
+## Install on a fresh Raspberry Pi (this fork)
+
+Raspberry Pi OS 64-bit (Debian 13 "Trixie"), **Lite or Desktop**. One script installs everything:
+
+```bash
+git clone https://github.com/charlie-seul/pi-projection-mapper.git   # private repo: `gh repo clone` or an access token
+cd pi-projection-mapper
+scripts/install.sh        # add --dry-run to see what it would do without changing anything
+sudo reboot               # plug the HDMI display(s) in first
+```
+
+It installs Node.js, Chromium, ffmpeg and an audio server (PipeWire), runs the server and one Chromium per HDMI
+output as systemd services, and on Lite sets up a minimal labwc session (no desktop needed). Re-running is safe
+(do it after a `git pull`).
+
+- Control UI: `http://<hostname>.local:3000/` (**PORT 1**). Flip **Port 2** there to start a second, independent
+  output with its own page `http://<hostname>.local:3001/` (**PORT 2**). It stays off until you switch it on.
+- The *Raspberry Pi* card shows IP, temperature, load, HDMI connectors, each display's audio output (HAT, HDMI,
+  or a Pi 4's jack), and Reboot / Shutdown buttons.
+- A sound HAT without an EEPROM needs its `dtoverlay=` line in `/boot/firmware/config.txt`.
+- A Pi 5 has no hardware H.264 decoder: pre-scale clips (see *Performance tips*).
+- Developed and tested on a Raspberry Pi 5 with Trixie.
+
+## Upstream installer (Pi OS desktop, single output)
+
+Kept for reference; the section above supersedes it.
 
 ```bash
 git clone https://github.com/jeffmealiffe/pi-projection-mapper.git
