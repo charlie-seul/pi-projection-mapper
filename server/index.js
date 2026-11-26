@@ -226,6 +226,15 @@ function listSinks(cb) {
       const d = /^\s*Description: (.+)$/m.exec(block);
       if (n) sinks.push({ name: n[1].trim(), description: d ? d[1].trim() : n[1].trim() });
     }
+    // Both HDMI sinks get the same description from PipeWire: tell them apart.
+    // Known controller addresses: Pi 5 (107c701400 / 107c706400), Pi 4 (fef00700 / fef05700).
+    const known = { '107c701400': 1, '107c706400': 2, 'fef00700': 1, 'fef05700': 2 };
+    const hdmi = sinks.filter((s) => /\.hdmi\./.test(s.name)).sort((a, b) => a.name.localeCompare(b.name));
+    hdmi.forEach((s, i) => {
+      const addr = /platform-([0-9a-f]+)\.hdmi/.exec(s.name);
+      const num = (addr && known[addr[1]]) || i + 1;
+      s.description = `HDMI ${num} (connector HDMI-A-${num})`;
+    });
     cb(null, sinks);
   });
 }
