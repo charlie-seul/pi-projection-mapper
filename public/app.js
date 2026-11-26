@@ -254,9 +254,10 @@
 
   // ---- rendering ----------------------------------------------------------
 
-  // The header "Mire" box is checked when every window currently shows a test pattern.
+  // The header "Mire" menu shows the pattern all windows share, or "Mixed" when they differ.
   function syncMireAll() {
-    $('mireAll').checked = state.windows.length > 0 && state.windows.every((w) => w.mire && w.mire !== 'off');
+    const modes = new Set(state.windows.map((w) => w.mire || 'off'));
+    $('mireAll').value = modes.size === 1 ? [...modes][0] : modes.size ? 'mixed' : 'off';
   }
 
   function renderAll() {
@@ -526,9 +527,10 @@
     patchWindow(w.id, { mire: el.value });
     syncMireAll();
   });
-  // Header switch: test pattern on every window at once (grid + circle), or off everywhere.
+  // Header menu: the same test pattern on every window at once, or off everywhere.
   bind('mireAll', 'change', (e) => {
-    state.windows.forEach((w) => patchWindow(w.id, { mire: e.target.checked ? 'grid' : 'off' }));
+    if (e.target.value === 'mixed') return;
+    state.windows.forEach((w) => patchWindow(w.id, { mire: e.target.value }));
     syncMireAll();
   });
   onWin('wDelete', 'click', (w) => {

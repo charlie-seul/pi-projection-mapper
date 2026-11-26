@@ -16,7 +16,16 @@
   <button id="pauseAll" title="Pause all windows">⏸ All</button>
   <label class="chk"><input type="checkbox" id="showGrid"> Grid</label>
   <label class="chk"><input type="checkbox" id="blackout"> Blackout</label>
-  <label class="chk" title="Show a test pattern in every window to line the videos up"><input type="checkbox" id="mireAll"> Mire</label>
+  <label title="Test pattern on every window at once, to line the videos up">Mire
+    <select id="mireAll">
+      <option value="mixed" hidden disabled>Mixed</option>
+      <option value="off">Off</option>
+      <option value="lines">Grid only</option>
+      <option value="grid">Grid + circle</option>
+      <option value="bars">Color bars</option>
+      <option value="checker">Checkerboard</option>
+    </select>
+  </label>
   <label class="chk" id="port2Box" hidden title="Start a second, independent output on the second HDMI port"><input type="checkbox" id="port2"> Port 2</label>
   <a id="port2Link" class="btn" target="_blank" hidden>Port 2 control ↗</a>
   <a href="output.html" target="_blank" class="btn">Open output ↗</a>
@@ -65,6 +74,7 @@
         <label class="chk"><input type="checkbox" id="wOutline"> Outline</label>
         <label>Mire <select id="wMire" title="Test pattern drawn inside this window, warped by its keystone">
           <option value="off">Off</option>
+          <option value="lines">Grid only</option>
           <option value="grid">Grid + circle</option>
           <option value="bars">Color bars</option>
           <option value="checker">Checkerboard</option>

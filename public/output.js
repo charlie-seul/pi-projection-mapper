@@ -156,7 +156,8 @@
         svgEl(svg, 'rect', { x: (i * W) / 8, y: bh, width: W / 8 + 1, height: H - bh, fill: `rgb(${g},${g},${g})` });
       }
     } else {
-      svgEl(svg, 'rect', { x: 0, y: 0, width: W, height: H, fill: '#000' });
+      // 'lines' stays transparent so the video can be seen through the grid
+      if (mode !== 'lines') svgEl(svg, 'rect', { x: 0, y: 0, width: W, height: H, fill: '#000' });
       if (mode === 'checker') {
         const s = m / 8;
         for (let r = 0; r * s < H; r++) {
@@ -166,6 +167,13 @@
             }
           }
         }
+      } else if (mode === 'lines') {
+        // plain quadrillage: fine minor lines, stronger major lines, centre cross; nothing else to read
+        const s = m / 20;
+        for (let i = 1; i * s < W; i++) line(i * s, 0, i * s, H, i % 2 ? '#555' : '#aaa', i % 2 ? 1 : 2);
+        for (let i = 1; i * s < H; i++) line(0, i * s, W, i * s, i % 2 ? '#555' : '#aaa', i % 2 ? 1 : 2);
+        line(W / 2, 0, W / 2, H, '#fff', 3);
+        line(0, H / 2, W, H / 2, '#fff', 3);
       } else {
         // grid: square cells, centre cross, diagonals, and a circle that must look round once aligned
         const s = m / 10;
@@ -184,6 +192,8 @@
     const k = m * 0.12;
     [[0, 0, '#f00'], [W - k, 0, '#0c0'], [W - k, H - k, '#33f'], [0, H - k, '#ff0']]
       .forEach(([x, y, c]) => svgEl(svg, 'rect', { x, y, width: k, height: k, fill: c }));
+
+    if (mode === 'lines') return; // plain grid: no text over the lines
 
     // name + size on a dark plate so it stays readable over any pattern
     const fs = Math.max(14, m * 0.07);

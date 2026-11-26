@@ -5,7 +5,7 @@
 const FITS = ['cover', 'contain', 'fill'];
 const LOOP_MODES = ['all', 'one', 'none'];
 // Test pattern drawn inside a window to align it (never part of a scene; reset to 'off' when the server starts).
-const MIRES = ['off', 'grid', 'bars', 'checker'];
+const MIRES = ['off', 'lines', 'grid', 'bars', 'checker'];
 
 function num(v, d, min = -Infinity, max = Infinity) {
   const n = Number(v);
