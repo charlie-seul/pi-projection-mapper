@@ -110,14 +110,31 @@ function originOk(origin, host) {
 // triggers (an <img src=".../api/blackout/on">, a hidden form). So the HTTP side refuses what the browser itself marks as
 // cross-site: `Sec-Fetch-Site: cross-site` on the API (a plain link click to a page is fine), and an `Origin` that is not
 // the page's own on anything that changes state. Requests with neither header (curl, HomeSeer, scripts) are unaffected.
+// An allowlist, not a blocklist: the only thing another site may do is send a visitor to one of the three pages. Everything
+// else (any API path, in any letter case or spelling, the media, a script, a form post) is refused unless the browser says
+// it comes from the page itself. Fetch Metadata (`Sec-Fetch-Site`) is the main signal; for browsers that lack it, a foreign
+// `Origin` or `Referer` is refused instead.
+const PAGES = new Set(['/', '/index.html', '/output.html']);
+
 function csrfBlocked(req) {
   const h = req.headers || {};
-  const url = req.originalUrl || req.url || '';
-  if (h['sec-fetch-site'] === 'cross-site') {
-    const pageNavigation = h['sec-fetch-mode'] === 'navigate' && req.method === 'GET' && !url.startsWith('/api/');
-    if (!pageNavigation) return true;
+  const pathname = String(req.originalUrl || req.url || '').split(/[?#]/)[0];
+  const pageGet = (req.method === 'GET' || req.method === 'HEAD') && PAGES.has(pathname);
+  const site = h['sec-fetch-site'];
+  if (site) {
+    if (site === 'same-origin' || site === 'none') return false; // the page itself, or typed in the address bar
+    // cross-site or same-site (another port or host): only a click that opens one of the pages
+    return !(pageGet && h['sec-fetch-mode'] === 'navigate');
   }
-  if (h.origin && req.method !== 'GET' && req.method !== 'HEAD' && !originOk(h.origin, h.host)) return true;
+  // no Fetch Metadata (older browser, or a script)
+  if (h.origin && !originOk(h.origin, h.host) && !pageGet) return true;
+  if (h.referer && !pageGet) {
+    try {
+      if (new URL(h.referer).host !== h.host) return true;
+    } catch (_) {
+      return true;
+    }
+  }
   return false;
 }
 
