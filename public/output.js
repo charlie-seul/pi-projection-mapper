@@ -29,7 +29,9 @@
   const blendEl = document.getElementById('blend');
   const spanOn = () => !!(view && !isPreview && global.span && global.span.enabled);
   const visibility = (w) => Span.visibleOn(w.quad, global.canvas.w, global.span.panelW); // { left, right }
-  const isCulled = (w) => spanOn() && !visibility(w)[view];
+  // Simple player mode (no mapping): while on, the windows are hidden and paused, a single fullscreen video list plays.
+  const playerOn = () => !!(global.player && global.player.enabled && !spanOn());
+  const isCulled = (w) => playerOn() || (spanOn() && !visibility(w)[view]);
   const isFollower = (w) => {
     if (!spanOn() || view !== 'right') return false;
     const v = visibility(w);
@@ -143,16 +145,57 @@
     updateBlend();
     gridEl.style.display = global.showGrid ? 'block' : 'none';
     blackEl.style.display = global.blackout ? 'block' : 'none';
-    // Span switched on/off or resized: re-evaluate which windows this page shows and plays.
-    const key = spanOn() ? JSON.stringify([view, global.span.panelW, global.span.overlap, global.canvas.w]) : '';
+    // Span or player switched on/off or resized: re-evaluate which windows this page shows and plays.
+    const key = (spanOn() ? JSON.stringify([view, global.span.panelW, global.span.overlap, global.canvas.w]) : '') + '|' + playerOn();
     if (key !== spanKey) {
       spanKey = key;
       for (const rec of wins.values()) applyWindow(rec.w);
       syncFollowTimer();
     }
+    stage.parentElement.style.display = playerOn() ? 'none' : ''; // the mapped scene is hidden behind the player
+    applyPlayer();
   }
 
-  function makeWin(w) {
+  // ---- simple player: created only while enabled, removed (and its video released) when disabled ----
+  let prec = null;
+  function playerWindow(p) {
+    return {
+      id: 'player', enabled: true, rate: 1, playlist: p.playlist, loopMode: p.loopMode, shuffle: p.shuffle,
+      playing: p.playing, muted: p.muted, volume: p.volume, fit: p.fit,
+    };
+  }
+  function destroyPlayer() {
+    if (!prec) return;
+    prec.video.pause();
+    prec.video.removeAttribute('src');
+    prec.video.load();
+    prec.el.remove();
+    prec = null;
+  }
+  function applyPlayer() {
+    if (!playerOn()) return destroyPlayer();
+    const w = playerWindow(global.player);
+    if (!prec) {
+      prec = makeWin(w, false);
+      const el = prec.el;
+      el.style.cssText = 'position:fixed;left:0;top:0;width:100%;height:100%;transform:none;z-index:2;background:#000';
+      prec.outline.style.display = 'none'; // the alignment outline belongs to mapped windows
+      prec.mire.style.display = 'none';
+      document.body.insertBefore(el, document.getElementById('conn'));
+    }
+    prec.w = w;
+    prec.video.style.objectFit = w.fit;
+    const key = w.playlist.join('\n');
+    if (key !== prec.listKey) {
+      prec.listKey = key;
+      prec.idx = 0;
+      loadCurrent(prec);
+    } else {
+      applyPlayback(prec);
+    }
+  }
+
+  function makeWin(w, register = true) {
     const el = document.createElement('div');
     el.className = 'win';
     const video = document.createElement('video');
@@ -178,7 +221,7 @@
       if (rec.w.playlist.length > 1 && !rec.follower) setTimeout(() => advance(rec, 1), 1000);
     });
     video.addEventListener('playing', () => (rec.lastError = null));
-    wins.set(w.id, rec);
+    if (register) wins.set(w.id, rec);
     return rec;
   }
 
@@ -367,7 +410,7 @@
   }
 
   function runCmd(msg) {
-    const rec = wins.get(msg.id);
+    const rec = msg.id === 'player' ? prec : wins.get(msg.id);
     if (!rec) return;
     switch (msg.action) {
       case 'reset': // scene change: back to first clip, from the start
@@ -469,6 +512,10 @@
           dropped: q ? q.droppedVideoFrames : 0,
           error: rec.lastError,
         });
+      }
+      if (prec) {
+        const v = prec.video;
+        status.push({ id: 'player', idx: prec.idx, time: v.currentTime || 0, duration: isFinite(v.duration) ? v.duration : 0, paused: v.paused, frames: 0, dropped: 0, error: prec.lastError });
       }
       ws.send(JSON.stringify({ type: 'status', status }));
     }, 500);

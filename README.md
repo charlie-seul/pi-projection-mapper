@@ -47,6 +47,8 @@ output as systemd services, and on Lite sets up a minimal labwc session (no desk
 
 - Control UI: `http://<hostname>.local:3000/` (**PORT 1**). Flip **Port 2** there to start a second, independent
   output with its own page `http://<hostname>.local:3001/` (**PORT 2**). It stays off until you switch it on.
+- **Simple player (no mapping):** the *Player* card plays a plain fullscreen video list (loop, shuffle, fit, volume) on
+  an output; mapped windows are paused and hidden meanwhile. `GET/POST /api/player/on|off` switches it.
 - **Experimental, off by default:** *Span* shows one wide canvas across both outputs (two identical projectors side by
   side) with a gamma-corrected blend, per-projector corner keystone and black-level lift. It costs nothing while off. See the guide, section 10.b.
 - The *Raspberry Pi* card shows IP, temperature, load, HDMI connectors, each display's audio output (HAT, HDMI,

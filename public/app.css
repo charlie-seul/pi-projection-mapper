@@ -42,14 +42,14 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 12px; pa
 .mono { font-family: ui-monospace, Consolas, monospace; font-size: 12px; }
 pre { margin: 6px 0 0; white-space: pre-wrap; }
 ul, ol { list-style: none; margin: 6px 0; padding: 0; }
-#winList li, #mediaList li, #playlist li { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; }
+#winList li, #mediaList li, #playlist li, #plList li { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 6px; }
 #winList li { cursor: pointer; border: 1px solid transparent; }
 #winList li.sel { border-color: var(--accent); background: #261f31; }
 #winList li .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .sw { width: 12px; height: 12px; border-radius: 50%; flex: none; }
-#playlist li { background: #211a2b; }
-#playlist li.cur { outline: 1px solid var(--accent2); }
-#playlist li .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+#playlist li, #plList li { background: #211a2b; }
+#playlist li.cur, #plList li.cur { outline: 1px solid var(--accent2); }
+#playlist li .name, #plList li .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #mediaList li .name { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 #mediaList li .size { color: var(--muted); font-size: 12px; }
 li button { padding: 1px 7px; }

@@ -63,11 +63,14 @@
         case 'media':
           media = msg.media;
           renderMedia();
+          renderPlayer();
           break;
         case 'status':
           status = {};
           msg.status.forEach((s) => (status[s.id] = s));
           renderStatus();
+          // highlight the clip the player is on without rebuilding its list
+          document.querySelectorAll('#plList li').forEach((li, i) => li.classList.toggle('cur', !!status.player && player().enabled && i === status.player.idx));
           break;
       }
     };
@@ -125,6 +128,7 @@
     layoutStage();
     const k = pxScale();
     overlay.replaceChildren();
+    if (player().enabled && !spanIsOn()) return; // player mode: nothing to map, the preview just shows the video
     state.windows.forEach((w, i) => {
       const c = color(i);
       const isSel = w.id === selId;
@@ -462,6 +466,7 @@
     renderPlaylist();
     renderLibPick();
     renderMedia();
+    renderPlayer();
     syncPanel();
   }
 
@@ -1084,6 +1089,91 @@
     });
   }
 
+  // ---- simple player: a plain fullscreen video list on this output, no mapping ------------------------------
+  const defaultPlayer = () => ({ enabled: false, playlist: [], loopMode: 'all', shuffle: false, playing: true, muted: false, volume: 1, fit: 'contain' });
+  const player = () => state.player || defaultPlayer();
+  const spanIsOn = () => !!(state.span && state.span.enabled);
+  const setPlayer = (patch) => {
+    patchGlobal({ player: { ...player(), ...patch } });
+    renderPlayer();
+    renderOverlay();
+  };
+  function movePlayerItem(i, d) {
+    const j = i + d;
+    const pl = [...player().playlist];
+    if (j < 0 || j >= pl.length) return;
+    [pl[i], pl[j]] = [pl[j], pl[i]];
+    setPlayer({ playlist: pl });
+  }
+  function renderPlayer() {
+    const p = player();
+    const blocked = spanIsOn();
+    $('plOn').checked = p.enabled && !blocked;
+    $('plOn').disabled = blocked;
+    const ol = $('plList');
+    ol.replaceChildren();
+    const cur = status.player ? status.player.idx : 0;
+    p.playlist.forEach((item, i) => {
+      const li = document.createElement('li');
+      if (i === cur && p.enabled) li.className = 'cur';
+      const name = document.createElement('span');
+      name.className = 'name';
+      name.textContent = item;
+      name.title = item;
+      li.append(
+        name,
+        btn('▶', 'Play this now', () => send({ type: 'cmd', id: 'player', action: 'jump', value: i })),
+        btn('↑', 'Move up', () => movePlayerItem(i, -1)),
+        btn('↓', 'Move down', () => movePlayerItem(i, 1)),
+        btn('✕', 'Remove', () => setPlayer({ playlist: p.playlist.filter((_, k) => k !== i) }))
+      );
+      ol.appendChild(li);
+    });
+    if (!p.playlist.length) {
+      const li = document.createElement('li');
+      li.className = 'muted';
+      li.textContent = 'Empty list: add a video below';
+      ol.appendChild(li);
+    }
+    const pick = $('plPick');
+    const v = pick.value;
+    pick.replaceChildren(...media.map((m) => new Option(m.name, m.name)));
+    if (!media.length) pick.appendChild(new Option('(upload a video first)', ''));
+    pick.value = v;
+    setVal('plLoop', p.loopMode);
+    setVal('plShuffle', p.shuffle);
+    setVal('plFit', p.fit);
+    setVal('plMuted', p.muted);
+    setVal('plVol', Math.round(p.volume * 100));
+    $('plPlay').textContent = p.playing ? '⏸' : '▶';
+    $('plNote').textContent = blocked
+      ? 'Not available while span is on.'
+      : p.enabled
+        ? 'Player is on: your mapped windows are paused and hidden. Untick to get your mapping back.'
+        : '';
+  }
+  function initPlayer() {
+    bind('plOn', 'change', () => setPlayer({ enabled: $('plOn').checked }));
+    bind('plAdd', 'click', () => {
+      const v = $('plPick').value;
+      if (v) setPlayer({ playlist: [...player().playlist, v] });
+    });
+    bind('plUrlAdd', 'click', () => {
+      const v = $('plUrl').value.trim();
+      if (!/^https?:\/\//i.test(v)) return;
+      $('plUrl').value = '';
+      setPlayer({ playlist: [...player().playlist, v] });
+    });
+    bind('plPrev', 'click', () => send({ type: 'cmd', id: 'player', action: 'prev' }));
+    bind('plNext', 'click', () => send({ type: 'cmd', id: 'player', action: 'next' }));
+    bind('plPlay', 'click', () => setPlayer({ playing: !player().playing }));
+    bind('plLoop', 'change', () => setPlayer({ loopMode: $('plLoop').value }));
+    bind('plShuffle', 'change', () => setPlayer({ shuffle: $('plShuffle').checked }));
+    bind('plFit', 'change', () => setPlayer({ fit: $('plFit').value }));
+    bind('plMuted', 'change', () => setPlayer({ muted: $('plMuted').checked }));
+    bind('plVol', 'input', () => setPlayer({ volume: $('plVol').value / 100 }));
+  }
+
   // EXPERIMENTAL span: both outputs show halves of one wide canvas (port 1 only). The server does the work.
   function initSpan() {
     const note = $('spanNote');
@@ -1157,4 +1247,5 @@
   initAudio();
   initWifi();
   initSpan();
+  initPlayer();
 })();

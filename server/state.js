@@ -121,11 +121,32 @@ function findScene(state, key) {
   return state.scenes.find((s) => s.id === key) || state.scenes.find((s) => s.name.toLowerCase() === k);
 }
 
+// Simple player: one fullscreen video list on this output, no mapping. While enabled the windows are paused and hidden.
+function defaultPlayer() {
+  return { enabled: false, playlist: [], loopMode: 'all', shuffle: false, playing: true, muted: false, volume: 1, fit: 'contain' };
+}
+
+function sanitizePlayer(p) {
+  const d = defaultPlayer();
+  p = p || {};
+  return {
+    enabled: p.enabled === true,
+    playlist: (Array.isArray(p.playlist) ? p.playlist : []).map(String).slice(0, 200),
+    loopMode: LOOP_MODES.includes(p.loopMode) ? p.loopMode : d.loopMode,
+    shuffle: !!p.shuffle,
+    playing: p.playing !== false,
+    muted: !!p.muted,
+    volume: num(p.volume, 1, 0, 1),
+    fit: FITS.includes(p.fit) ? p.fit : d.fit,
+  };
+}
+
 function defaultState() {
   return {
     canvas: { w: 1920, h: 1080 },
     blackout: false,
     showGrid: false,
+    player: defaultPlayer(),
     // EXPERIMENTAL "span": one wide canvas shared by both projectors (see docs). Off by default, costs nothing when off.
     // panelW = pixel width of one projector; overlap = width of the blended strip; prevCanvas = canvas to restore;
     // warp = per-projector 4-corner keystone of the whole picture (corners TL,TR,BR,BL in that projector's own pixels,
@@ -169,12 +190,13 @@ function sanitizeState(s) {
     blackout: !!s.blackout,
     showGrid: !!s.showGrid,
     span: sanitizeSpan(s.span),
+    player: sanitizePlayer(s.player),
     windows: (Array.isArray(s.windows) ? s.windows : []).map(sanitizeWindow),
     scenes: (Array.isArray(s.scenes) ? s.scenes : []).map(sanitizeScene).slice(0, 100),
   };
 }
 
 module.exports = {
-  defaultState, defaultWindow, sanitizeState, sanitizeSpan, sanitizeWindow, rectQuad,
+  defaultState, defaultWindow, sanitizeState, sanitizeSpan, sanitizePlayer, sanitizeWindow, rectQuad,
   sanitizeScene, captureScene, applyScene, findScene,
 };

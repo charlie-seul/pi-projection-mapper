@@ -14,7 +14,7 @@ const express = require('express');
 const multer = require('multer');
 const { WebSocketServer } = require('ws');
 const {
-  defaultState, defaultWindow, sanitizeState, sanitizeSpan, sanitizeWindow, captureScene, applyScene, findScene,
+  defaultState, defaultWindow, sanitizeState, sanitizeSpan, sanitizePlayer, sanitizeWindow, captureScene, applyScene, findScene,
 } = require('./state');
 const Span = require('../public/span.js'); // shared with the output page (experimental span mode)
 
@@ -499,6 +499,18 @@ app.post('/api/span', hostGuard, async (req, res) => {
   } finally {
     spanBusy = false;
   }
+});
+
+// ---- simple player: fullscreen video list, no mapping ------------------------------------------------------------
+// GET/POST /api/player/on | /api/player/off  (like the scene triggers, so a plain URL works). The playlist and options
+// are edited from the control page through the normal state channel.
+app.all('/api/player/:state', (req, res) => {
+  const on = req.params.state === 'on';
+  if (!on && req.params.state !== 'off') return res.status(400).json({ error: 'use /on or /off' });
+  state.player = sanitizePlayer({ ...state.player, enabled: on });
+  saveSoon();
+  broadcast({ type: 'global', global: globalOf(state) });
+  res.json({ ok: true, player: state.player });
 });
 
 // ---- scenes + trigger endpoints (for HomeSeer, Home Assistant, curl, ...) ----

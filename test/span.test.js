@@ -82,3 +82,18 @@ test('span warp, black lift and port2Was are sanitised', () => {
   assert.deepStrictEqual(defaultState().span.warp, { left: null, right: null });
   assert.strictEqual(defaultState().span.blackLift, 0);
 });
+
+test('simple player state is off by default and sanitised', () => {
+  const { sanitizePlayer } = require('../server/state.js');
+  assert.strictEqual(defaultState().player.enabled, false);
+  assert.strictEqual(sanitizeState({}).player.enabled, false);
+  const p = sanitizePlayer({ enabled: 'yes', playlist: ['a.mp4', 5], loopMode: 'bogus', volume: 7, fit: 'weird', muted: 1 });
+  assert.strictEqual(p.enabled, false); // only a real true enables it
+  assert.deepStrictEqual(p.playlist, ['a.mp4', '5']);
+  assert.strictEqual(p.loopMode, 'all');
+  assert.strictEqual(p.volume, 1);
+  assert.strictEqual(p.fit, 'contain');
+  assert.strictEqual(p.muted, true);
+  assert.strictEqual(sanitizePlayer({ enabled: true }).enabled, true);
+  assert.strictEqual(sanitizePlayer({ playing: false }).playing, false);
+});
