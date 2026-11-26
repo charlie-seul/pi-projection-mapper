@@ -457,9 +457,18 @@ app.post('/api/span', hostGuard, async (req, res) => {
   const before = { span: state.span, canvas: state.canvas };
   const was = state.span.enabled;
   try {
+    const k2 = !was && b.enabled ? await unitActive(P2_KIOSK) : false; // port 2 on before span? remembered for later
     if (b.enabled) {
       state.canvas = { w: Span.canvasWidth(panelW, overlap), h: state.canvas.h };
-      state.span = sanitizeSpan({ enabled: true, panelW, overlap, prevCanvas: was ? state.span.prevCanvas : before.canvas });
+      state.span = sanitizeSpan({
+        ...state.span,
+        enabled: true,
+        panelW,
+        overlap,
+        prevCanvas: was ? state.span.prevCanvas : before.canvas,
+        blackLift: b.blackLift === undefined ? state.span.blackLift : b.blackLift,
+        port2Was: was ? state.span.port2Was : k2,
+      });
     } else {
       state.canvas = state.span.prevCanvas ? { ...state.span.prevCanvas } : { w: 1920, h: state.canvas.h };
       state.span = sanitizeSpan({ ...state.span, enabled: false, prevCanvas: null });
@@ -470,9 +479,10 @@ app.post('/api/span', hostGuard, async (req, res) => {
     if (b.enabled !== was) {
       // Switching on/off changes which page each kiosk loads, so (re)start them.
       if (b.enabled) {
-        const k2 = await unitActive(P2_KIOSK);
         await sudoSystemctl(['enable', '--now', P2_KIOSK]);
-        if (k2) await sudoSystemctl(['restart', P2_KIOSK]);
+        if (k2) await sudoSystemctl(['restart', P2_KIOSK]); // already running: reload it onto the right half
+      } else if (before.span.port2Was) {
+        await sudoSystemctl(['restart', P2_KIOSK]); // port 2 was on before span: back to its own page
       } else {
         await sudoSystemctl(['disable', '--now', P2_KIOSK, P2_SERVER]);
       }
@@ -562,7 +572,18 @@ wss.on('connection', (ws) => {
     switch (msg.type) {
       // Patch global settings: { type:'global', patch:{ canvas, blackout, showOutlines, ... } }
       case 'global': {
+        const spanBefore = state.span;
         state = sanitizeState({ ...state, ...msg.patch, windows: state.windows, scenes: state.scenes });
+        // Span is switched on/off only through POST /api/span (it restarts the displays). From here a client may
+        // only tune the projector corners and the black lift; the canvas width stays tied to the span.
+        const ps = msg.patch && msg.patch.span ? msg.patch.span : {};
+        const sp = sanitizeSpan({
+          ...spanBefore,
+          warp: ps.warp !== undefined ? ps.warp : spanBefore.warp,
+          blackLift: ps.blackLift !== undefined ? ps.blackLift : spanBefore.blackLift,
+        });
+        state.span = { ...spanBefore, warp: sp.warp, blackLift: sp.blackLift };
+        if (state.span.enabled) state.canvas = { w: Span.canvasWidth(state.span.panelW, state.span.overlap), h: state.canvas.h };
         saveSoon();
         broadcast({ type: 'global', global: globalOf(state) }, ws); // sender already applied it locally
         break;

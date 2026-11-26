@@ -63,6 +63,22 @@ test('span state is off by default and sanitised', () => {
   assert.strictEqual(sp.overlap, 0);
   assert.strictEqual(sanitizeSpan({ panelW: 1920, overlap: 5000 }).overlap, 960);
   const st = sanitizeState({ span: { enabled: true, panelW: 1920, overlap: 200, prevCanvas: { w: 1920, h: 1080 } } });
-  assert.deepStrictEqual(st.span, { enabled: true, panelW: 1920, overlap: 200, prevCanvas: { w: 1920, h: 1080 } });
+  assert.deepStrictEqual(st.span, {
+    enabled: true, panelW: 1920, overlap: 200, prevCanvas: { w: 1920, h: 1080 },
+    warp: { left: null, right: null }, blackLift: 0, port2Was: false,
+  });
   assert.strictEqual(sanitizeState({}).span.enabled, false);
+});
+
+test('span warp, black lift and port2Was are sanitised', () => {
+  const quad = [[10, 5], [1900, 0], [1910, 1070], [0, 1080]];
+  const sp = sanitizeSpan({ warp: { left: quad, right: [[1, 2]] }, blackLift: 999, port2Was: 'yes' });
+  assert.deepStrictEqual(sp.warp.left, quad);
+  assert.strictEqual(sp.warp.right, null); // not four corners
+  assert.strictEqual(sp.blackLift, 64);
+  assert.strictEqual(sp.port2Was, false);
+  assert.strictEqual(sanitizeSpan({ port2Was: true }).port2Was, true);
+  assert.deepStrictEqual(sanitizeSpan({ warp: { left: [[0, 0], [1, 1], ['a', 2], [3, 3]] } }).warp, { left: null, right: null });
+  assert.deepStrictEqual(defaultState().span.warp, { left: null, right: null });
+  assert.strictEqual(defaultState().span.blackLift, 0);
 });

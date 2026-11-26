@@ -236,16 +236,20 @@ Si tes deux projecteurs sont **identiques** et placés **côte à côte**, tu pe
 
 Le canevas devient plus large (deux projecteurs moins le recouvrement). Tes fenêtres se placent dessus comme d'habitude : une vidéo peut **traverser la jonction**. La page PORT 2 n'est plus utilisée : le deuxième projecteur affiche la moitié droite.
 
-**Pour caler la jonction :** place une fenêtre à cheval sur les deux projecteurs et mets sa **Mire** sur « Grid only ». Pousse les projecteurs physiquement (zoom, déplacement) jusqu'à ce que les lignes se raccordent dans la bande de fondu.
+**Pour caler la jonction :**
+1. Place une fenêtre à cheval sur les deux projecteurs et mets sa **Mire** sur « Grid only ».
+2. Cale d'abord **physiquement** les projecteurs (zoom, déplacement) au mieux.
+3. Coche **Edit projector corners** : l'aperçu montre deux cadres, un par projecteur (**cyan** à gauche, **rose** à droite), avec 4 ronds chacun. Glisse un rond pour déformer **toute l'image** de ce projecteur (keystone), jusqu'à ce que les lignes se raccordent dans la bande de fondu. Le mode précision (Cmd / Ctrl) marche aussi ici. **Reset corners** remet tout droit.
+4. **Black lift** (niveau de noir) : un projecteur n'est jamais vraiment noir, donc la bande de recouvrement (deux projecteurs qui s'additionnent) paraît **plus claire** que le reste sur une image noire. Mets une image noire et monte **Black lift** (0 à 64) jusqu'à ce que la bande ne se voie plus. Le réglage agit en direct.
 
-Ce qui est **déjà fait** : le découpage en deux moitiés, le fondu corrigé du gamma (la somme des deux lumières reste constante), la synchronisation des deux lectures (écart d'environ 0,02 seconde en test), le son sur un seul projecteur (celui de gauche).
+Ce qui est **fait** : le découpage en deux moitiés, le fondu corrigé du gamma (la somme des deux lumières reste constante), le calage des 4 coins de chaque projecteur, la compensation du niveau de noir, la synchronisation des deux lectures (écart d'environ 0,02 seconde en test), le son sur un seul projecteur (celui de gauche).
 
-Ce qui **manque** :
-- le **calage par projecteur** (les 4 coins de chaque projecteur) : pour l'instant, cale mécaniquement ;
-- le **niveau de noir** : un projecteur n'est jamais vraiment noir, la bande de recouvrement peut paraître plus claire sur du noir ;
-- tout est **testé avec des écrans simulés**, pas avec tes deux projecteurs.
+Limites connues :
+- **Tout est testé avec des écrans simulés**, pas avec tes deux projecteurs.
+- Le **Black lift** est un gris unique réglé à l'œil : il ne corrige pas une dominante de couleur, ni une différence de noir entre deux projecteurs.
+- Si les deux projecteurs ont une luminosité ou des couleurs différentes, le fondu laisse une marche visible : c'est pour ça qu'on part de deux projecteurs identiques.
 
-**Pour revenir en arrière :** décoche **Enable span** puis **Apply**. Le canevas reprend son ancienne taille et **PORT 2 est éteint** (rallume-le avec la case « Port 2 » si besoin). Tes fenêtres gardent leur position : celles qui étaient à droite du canevas d'origine peuvent sortir de l'écran, utilise alors **↺ Reset window**.
+**Pour revenir en arrière :** décoche **Enable span** puis **Apply**. Le canevas reprend son ancienne taille. **PORT 2 retrouve l'état qu'il avait avant** : s'il était allumé, il le reste ; s'il était éteint, il est éteint. Tes fenêtres gardent leur position : celles qui étaient à droite du canevas d'origine peuvent sortir de l'écran, utilise alors **↺ Reset window**. Ton calage des coins est conservé pour la prochaine fois.
 
 **Coût :** quand il est allumé, c'est la même charge que PORT 2 allumé (deux Chromium). Une vidéo visible sur les deux projecteurs est décodée **deux fois**. Les vidéos qui ne sont que sur un projecteur ne sont jouées que par celui-là.
 

@@ -163,6 +163,60 @@
         });
       }
     });
+    if (spanEditing()) drawSpanPanels(k);
+  }
+
+  // ---- EXPERIMENTAL span: corner handles for each projector's whole picture ---------------------------------
+  const spanEditing = () => !!(state.span && state.span.enabled && $('spanEdit') && $('spanEdit').checked);
+  const panelOffset = (side) => (side === 'left' ? 0 : state.canvas.w - state.span.panelW);
+  const localWarp = (side) => {
+    const q = state.span.warp && state.span.warp[side];
+    const pw = state.span.panelW;
+    const H = state.canvas.h;
+    return q ? q.map((p) => [...p]) : [[0, 0], [pw, 0], [pw, H], [0, H]];
+  };
+  let warpTimer = null;
+  function setWarp(side, quad) {
+    state.span.warp = { ...(state.span.warp || { left: null, right: null }), [side]: quad };
+    renderOverlay();
+    if (warpTimer) return; // at most one message every 40 ms while dragging
+    warpTimer = setTimeout(() => {
+      warpTimer = null;
+      send({ type: 'global', patch: { span: { warp: state.span.warp } } });
+    }, 40);
+  }
+  function drawSpanPanels(k) {
+    for (const side of ['left', 'right']) {
+      const x0 = panelOffset(side);
+      const q = localWarp(side).map(([x, y]) => [x + x0, y]);
+      const c = side === 'left' ? '#22d3ee' : '#e879f9';
+      const poly = document.createElementNS(SVGNS, 'polygon');
+      poly.setAttribute('points', q.map((p) => p.join(',')).join(' '));
+      poly.setAttribute('fill', 'none');
+      poly.setAttribute('stroke', c);
+      poly.setAttribute('stroke-width', 2 * k);
+      poly.setAttribute('stroke-dasharray', `${10 * k} ${6 * k}`);
+      poly.setAttribute('pointer-events', 'none');
+      overlay.appendChild(poly);
+      q.forEach((p, ci) => {
+        const h = document.createElementNS(SVGNS, 'circle');
+        h.setAttribute('cx', p[0]);
+        h.setAttribute('cy', p[1]);
+        h.setAttribute('r', 9 * k);
+        h.setAttribute('fill', 'rgba(0,0,0,.6)');
+        h.setAttribute('stroke', c);
+        h.setAttribute('stroke-width', 2 * k);
+        h.style.cursor = 'crosshair';
+        h.addEventListener('pointerdown', (e) => startSpanDrag(e, side, ci));
+        overlay.appendChild(h);
+      });
+    }
+  }
+  function startSpanDrag(e, side, corner) {
+    e.preventDefault();
+    e.stopPropagation();
+    drag = { span: true, side, corner, last: toCanvas(e), acc: [0, 0], quad: localWarp(side) };
+    overlay.setPointerCapture(e.pointerId);
   }
 
   function toCanvas(e) {
@@ -217,6 +271,13 @@
     drag.last = [x, y];
     const dx = drag.acc[0];
     const dy = drag.acc[1];
+    if (drag.span) {
+      const q = drag.quad.map((p) => [...p]);
+      const p = drag.quad[drag.corner];
+      q[drag.corner] = [Math.round((p[0] + dx) * 10) / 10, Math.round((p[1] + dy) * 10) / 10];
+      setWarp(drag.side, q);
+      return;
+    }
     let quad;
     if (drag.corner < 0) {
       quad = drag.quad.map((p) => [Math.round(p[0] + dx), Math.round(p[1] + dy)]);
@@ -1034,12 +1095,33 @@
         $('spanOn').checked = a.span.enabled;
         $('spanPanel').value = a.span.panelW;
         $('spanOverlap').value = a.span.overlap;
+        $('spanLift').value = a.span.blackLift;
         if (a.span.enabled) {
           $('port2').disabled = true; // Port 2 is the right half while span is on
           note.textContent = `Span is on: canvas ${a.canvas.w}×${a.canvas.h}.`;
         }
       })
       .catch(() => {});
+    // Live tuning while span is on: black lift and projector corners go through the normal state channel.
+    $('spanLift').addEventListener('change', () => {
+      const v = Math.max(0, Math.min(64, Math.round(+$('spanLift').value) || 0));
+      $('spanLift').value = v;
+      if (state.span) state.span.blackLift = v;
+      if (state.span && state.span.enabled) send({ type: 'global', patch: { span: { blackLift: v } } });
+    });
+    $('spanEdit').addEventListener('change', () => {
+      if (state.span && !state.span.enabled && $('spanEdit').checked) {
+        $('spanEdit').checked = false;
+        note.textContent = 'Turn span on first (Enable span, then Apply).';
+      }
+      renderOverlay();
+    });
+    $('spanWarpReset').addEventListener('click', () => {
+      if (!state.span) return;
+      state.span.warp = { left: null, right: null };
+      send({ type: 'global', patch: { span: { warp: state.span.warp } } });
+      renderOverlay();
+    });
     $('spanApply').addEventListener('click', () => {
       const enabled = $('spanOn').checked;
       const msg = enabled
@@ -1051,11 +1133,15 @@
       fetch('/api/span', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ enabled, panelW: +$('spanPanel').value, overlap: +$('spanOverlap').value, confirm: true }),
+        body: JSON.stringify({ enabled, panelW: +$('spanPanel').value, overlap: +$('spanOverlap').value, blackLift: Math.max(0, Math.min(64, Math.round(+$('spanLift').value) || 0)), confirm: true }),
       })
         .then((r) => r.json().then((j) => (r.ok ? j : Promise.reject(new Error(j.error || r.status)))))
         .then((j) => {
+          state.span = j.span;
+          state.canvas = j.canvas;
           $('port2').disabled = j.span.enabled;
+          if (!j.span.enabled) $('spanEdit').checked = false;
+          renderAll();
           note.textContent = j.span.enabled ? `Span is on: canvas ${j.canvas.w}×${j.canvas.h}.` : 'Span is off.';
         })
         .catch((e) => (note.textContent = 'Could not apply: ' + e.message))

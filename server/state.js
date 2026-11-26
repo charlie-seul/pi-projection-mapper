@@ -127,8 +127,11 @@ function defaultState() {
     blackout: false,
     showGrid: false,
     // EXPERIMENTAL "span": one wide canvas shared by both projectors (see docs). Off by default, costs nothing when off.
-    // panelW = pixel width of one projector; overlap = width of the blended strip; prevCanvas = canvas to restore.
-    span: { enabled: false, panelW: 1920, overlap: 0, prevCanvas: null },
+    // panelW = pixel width of one projector; overlap = width of the blended strip; prevCanvas = canvas to restore;
+    // warp = per-projector 4-corner keystone of the whole picture (corners TL,TR,BR,BL in that projector's own pixels,
+    // null = straight); blackLift = grey level (0-64) added outside the overlap to match the lifted black inside it;
+    // port2Was = port 2 was already on before span, so it is put back when span is turned off.
+    span: { enabled: false, panelW: 1920, overlap: 0, prevCanvas: null, warp: { left: null, right: null }, blackLift: 0, port2Was: false },
     windows: [],
     scenes: [],
   };
@@ -139,12 +142,23 @@ function sanitizeSpan(sp) {
   sp = sp || {};
   const panelW = Math.round(num(sp.panelW, d.panelW, 640, 4096));
   const pc = sp.prevCanvas;
+  const wp = sp.warp || {};
   return {
     enabled: sp.enabled === true,
     panelW,
     overlap: Math.round(num(sp.overlap, 0, 0, Math.floor(panelW / 2))),
     prevCanvas: pc && typeof pc === 'object' ? { w: num(pc.w, 1920, 320, 8192), h: num(pc.h, 1080, 240, 8192) } : null,
+    warp: { left: sanitizeWarpQuad(wp.left), right: sanitizeWarpQuad(wp.right) },
+    blackLift: Math.round(num(sp.blackLift, 0, 0, 64)),
+    port2Was: sp.port2Was === true,
   };
+}
+
+// One projector's corner quad, or null (straight). Corners may sit a little outside the picture.
+function sanitizeWarpQuad(q) {
+  if (!Array.isArray(q) || q.length !== 4) return null;
+  const out = q.map((p) => (Array.isArray(p) && p.length === 2 ? [num(p[0], NaN, -8192, 16384), num(p[1], NaN, -8192, 16384)] : null));
+  return out.every((p) => p && Number.isFinite(p[0]) && Number.isFinite(p[1])) ? out : null;
 }
 
 function sanitizeState(s) {

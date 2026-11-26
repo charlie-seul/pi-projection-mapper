@@ -192,9 +192,9 @@
 
     <details class="card" id="spanCard" hidden>
       <summary><strong>Span · 2 projectors</strong> <span class="pill">experimental</span></summary>
-      <p class="muted">One wide canvas shown by both outputs side by side, with an optional blended overlap. Not finished: no
-        per-projector keystone yet, and the right output follows the left one's clock only approximately. Off by default;
-        it uses nothing while off. Turning it on restarts both displays; turning it off also turns Port 2 off.</p>
+      <p class="muted">One wide canvas shown by both outputs side by side, with an optional blended overlap. Not fully tested on
+        real projectors yet. Off by default; it uses nothing while off. Turning it on restarts both displays; turning it
+        off puts Port 2 back as it was.</p>
       <div class="row">
         <label class="chk"><input type="checkbox" id="spanOn"> Enable span</label>
       </div>
@@ -202,6 +202,13 @@
         <label>Projector width <input type="number" id="spanPanel" min="640" max="4096" class="num"> px</label>
         <label>Overlap <input type="number" id="spanOverlap" min="0" class="num"> px</label>
         <button id="spanApply">Apply</button>
+      </div>
+      <div class="row">
+        <label title="Grey level (0-64) added where only one projector shines, so its black matches the lifted black of the overlap. Raise until the strip no longer looks lighter on a black picture.">Black lift <input type="number" id="spanLift" min="0" max="64" class="num"></label>
+      </div>
+      <div class="row">
+        <label class="chk" title="Show a quadrilateral over each projector in the preview, with corner handles to line its whole picture up (keystone)."><input type="checkbox" id="spanEdit"> Edit projector corners</label>
+        <button id="spanWarpReset" title="Straighten both projectors' pictures">Reset corners</button>
       </div>
       <div id="spanNote" class="muted"></div>
     </details>

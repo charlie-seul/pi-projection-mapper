@@ -43,17 +43,29 @@
   };
   const spanScale = () => Math.min(innerWidth / global.span.panelW, innerHeight / global.canvas.h);
 
+  // Both overlays live inside #view, in this projector's own (unscaled) pixels, so they follow its keystone.
+  const liftEl = document.getElementById('lift');
   function updateBlend() {
     const ov = spanOn() ? global.span.overlap : 0;
     if (!ov) {
       blendEl.style.display = 'none';
-      return;
+    } else {
+      blendEl.style.display = 'block';
+      blendEl.style.width = ov + 'px';
+      blendEl.style.left = (view === 'left' ? global.span.panelW - ov : 0) + 'px';
+      blendEl.style.background = Span.overlayGradient(view);
     }
-    const s = spanScale();
-    blendEl.style.display = 'block';
-    blendEl.style.width = ov * s + 'px';
-    blendEl.style.left = (view === 'left' ? (global.span.panelW - ov) * s : 0) + 'px';
-    blendEl.style.background = Span.overlayGradient(view);
+    // Black level: where only one projector shines, add the grey that the other projector's black adds in the overlap.
+    const g = spanOn() && ov ? global.span.blackLift || 0 : 0;
+    if (!g) {
+      liftEl.style.display = 'none';
+    } else {
+      const { panelW } = global.span;
+      liftEl.style.display = 'block';
+      liftEl.style.left = (view === 'left' ? 0 : ov) + 'px';
+      liftEl.style.width = panelW - ov + 'px';
+      liftEl.style.background = `rgb(${g},${g},${g})`;
+    }
   }
 
   const leads = new Map(); // follower only: window id -> { idx, time, paused, at } last heard from the left output
@@ -98,12 +110,25 @@
   function fitStage() {
     stage.style.width = global.canvas.w + 'px';
     stage.style.height = global.canvas.h + 'px';
+    const viewEl = stage.parentElement; // #view
     if (spanOn()) {
+      // #view = this projector's picture (panelW x canvas height), scaled to the screen, with its own 4-corner keystone;
+      // the stage inside it is slid so that only this projector's half of the canvas shows.
+      const { panelW } = global.span;
+      const H = global.canvas.h;
       const s = spanScale();
-      const from = Span.viewRange(view, global.canvas.w, global.span.panelW)[0];
-      stage.style.transform = `translate(${-from * s}px, ${(innerHeight - global.canvas.h * s) / 2}px) scale(${s})`;
+      const q = global.span.warp && global.span.warp[view];
+      let warp = q ? Homography.matrix3d(panelW, H, q) : '';
+      if (warp === 'none') warp = '';
+      viewEl.style.width = panelW + 'px';
+      viewEl.style.height = H + 'px';
+      viewEl.style.overflow = 'hidden';
+      viewEl.style.transformOrigin = '0 0';
+      viewEl.style.transform = `translate(0px, ${(innerHeight - H * s) / 2}px) scale(${s}) ${warp}`;
+      stage.style.transform = `translate(${-Span.viewRange(view, global.canvas.w, panelW)[0]}px, 0px)`;
       return;
     }
+    viewEl.removeAttribute('style'); // span off: #view just fills the window, nothing changes
     const s = Math.min(innerWidth / global.canvas.w, innerHeight / global.canvas.h);
     stage.style.transform = `translate(${(innerWidth - global.canvas.w * s) / 2}px, ${(innerHeight - global.canvas.h * s) / 2}px) scale(${s})`;
   }
