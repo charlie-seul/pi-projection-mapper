@@ -37,7 +37,7 @@ configured from `http://<pi-hostname>.local:3000/`.
 Raspberry Pi OS 64-bit (Debian 13 "Trixie"), **Lite or Desktop**. One script installs everything:
 
 ```bash
-git clone https://github.com/charlie-seul/pi-projection-mapper.git   # if the repository is private: `gh repo clone` or an access token
+git clone https://github.com/charlie-seul/pi-projection-mapper.git
 cd pi-projection-mapper
 scripts/install.sh        # add --dry-run to see what it would do without changing anything
 sudo reboot               # plug the HDMI display(s) in first
