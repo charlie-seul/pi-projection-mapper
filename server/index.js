@@ -89,15 +89,36 @@ app.get('/api/media', (_req, res) => res.json(listMedia()));
 // at upload, to 1920 px on the long side (animated GIFs are left alone). If ffmpeg is missing or fails, the original stays.
 const IMAGE_MAX = 1920;
 const IMAGE_SHRINK_ABOVE = 2200;
+// ffmpeg picks its demuxer from the file CONTENT, so a "photo.jpg" that is really a playlist could make it read local
+// files or call internal addresses. Two guards: the first bytes must match the extension, and ffmpeg/ffprobe are told to
+// treat the file as a plain image (-f image2) with only the local file protocol allowed.
+function looksLikeImage(file) {
+  try {
+    const fd = fs.openSync(file, 'r');
+    const b = Buffer.alloc(16);
+    fs.readSync(fd, b, 0, 16, 0);
+    fs.closeSync(fd);
+    const ext = path.extname(file).toLowerCase();
+    const at = (from, to) => b.subarray(from, to).toString('latin1');
+    if (ext === '.jpg' || ext === '.jpeg') return b[0] === 0xff && b[1] === 0xd8 && b[2] === 0xff;
+    if (ext === '.png') return b[0] === 0x89 && at(1, 4) === 'PNG';
+    if (ext === '.gif') return at(0, 4) === 'GIF8';
+    if (ext === '.webp') return at(0, 4) === 'RIFF' && at(8, 12) === 'WEBP';
+    if (ext === '.avif') return at(4, 8) === 'ftyp';
+  } catch (_) { /* unreadable: treated as not an image */ }
+  return false;
+}
+const SAFE_INPUT = ['-protocol_whitelist', 'file', '-f', 'image2'];
+
 function shrinkImage(file, cb) {
   if (!IMAGE_EXT.test(file) || /\.gif$/i.test(file)) return cb();
-  execFile('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', file], { timeout: 20000 }, (e1, out) => {
+  execFile('ffprobe', ['-v', 'error', ...SAFE_INPUT, '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', '-i', file], { timeout: 20000 }, (e1, out) => {
     const [w, h] = String(out || '').trim().split(',').map(Number);
     if (e1 || !(w > 0 && h > 0) || Math.max(w, h) <= IMAGE_SHRINK_ABOVE) return cb();
     const tmp = file + '.tmp' + path.extname(file);
     const quality = /\.jpe?g$/i.test(file) ? ['-q:v', '3'] : [];
     const scale = `scale=w='min(${IMAGE_MAX},iw)':h='min(${IMAGE_MAX},ih)':force_original_aspect_ratio=decrease`;
-    execFile('ffmpeg', ['-nostdin', '-y', '-loglevel', 'error', '-i', file, '-vf', scale, '-frames:v', '1', ...quality, tmp], { timeout: 60000 }, (e2) => {
+    execFile('ffmpeg', ['-nostdin', '-y', '-loglevel', 'error', ...SAFE_INPUT, '-i', file, '-vf', scale, '-frames:v', '1', ...quality, '-f', 'image2', tmp], { timeout: 60000 }, (e2) => {
       if (e2) return fs.rm(tmp, { force: true }, () => cb());
       fs.rename(tmp, file, () => cb());
     });
@@ -107,10 +128,15 @@ function shrinkImage(file, cb) {
 app.post('/api/media', (req, res) => {
   upload.array('files')(req, res, (err) => {
     if (err) return res.status(400).json({ error: err.message });
-    const files = (req.files || []).map((f) => f.path);
+    const all = (req.files || []).map((f) => f.path);
+    // an "image" whose content does not match its extension is deleted, never handed to ffmpeg
+    const rejected = all.filter((f) => IMAGE_EXT.test(f) && !looksLikeImage(f));
+    for (const f of rejected) fs.rmSync(f, { force: true });
+    const files = all.filter((f) => !rejected.includes(f));
     const next = () => {
       if (files.length) return shrinkImage(files.shift(), next);
       broadcast({ type: 'media', media: listMedia() });
+      if (rejected.length) return res.status(400).json({ error: 'Not a real image: ' + rejected.map((f) => path.basename(f)).join(', ') });
       res.json(listMedia());
     };
     next();
