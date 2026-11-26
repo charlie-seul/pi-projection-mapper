@@ -9,7 +9,7 @@ const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
 const WebSocket = require('ws');
-const { createAuth, originOk, DEFAULT_PASSWORD } = require('../server/auth.js');
+const { createAuth, originOk, csrfBlocked, DEFAULT_PASSWORD } = require('../server/auth.js');
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 const basic = (pw, user = 'x') => 'Basic ' + Buffer.from(`${user}:${pw}`).toString('base64');
@@ -189,4 +189,35 @@ test('server: uploads refuse bad types, fake images and files over the limit', a
   assert.deepStrictEqual(fine.body.map((m) => m.name), ['clip.mp4']);
   assert.ok(!fs.existsSync(path.join(s.dir, 'media', 'evil.jpg')), 'the fake image was deleted');
   assert.ok(!fs.existsSync(path.join(s.dir, 'media', 'huge.mp4')), 'the oversize file was not kept');
+});
+
+test('csrf: what the browser marks as cross-site is refused, scripts are not', () => {
+  const r = (method, url, headers) => ({ method, originalUrl: url, headers: { host: 'pi.local:3000', ...headers } });
+  // scripts and home automation send neither header
+  assert.ok(!csrfBlocked(r('GET', '/api/blackout/on', {})));
+  assert.ok(!csrfBlocked(r('POST', '/api/media', {})));
+  // the page itself
+  assert.ok(!csrfBlocked(r('GET', '/api/state', { 'sec-fetch-site': 'same-origin' })));
+  assert.ok(!csrfBlocked(r('POST', '/api/media', { 'sec-fetch-site': 'same-origin', origin: 'http://pi.local:3000' })));
+  assert.ok(!csrfBlocked(r('GET', '/', { 'sec-fetch-site': 'none' })), 'typed in the address bar');
+  // another site: an <img src> / fetch / form to the API, or a POST with a foreign Origin
+  assert.ok(csrfBlocked(r('GET', '/api/blackout/on', { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'no-cors' })));
+  assert.ok(csrfBlocked(r('GET', '/api/state', { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'cors' })));
+  assert.ok(csrfBlocked(r('GET', '/api/blackout/on', { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate' })), 'a link into the API');
+  assert.ok(csrfBlocked(r('POST', '/api/media', { origin: 'http://evil.example' })));
+  assert.ok(csrfBlocked(r('POST', '/api/media', { origin: 'null' })), 'sandboxed frames send Origin: null');
+  assert.ok(csrfBlocked(r('DELETE', '/api/media/x.mp4', { origin: 'http://pi.local:3001' })), 'another port is another origin');
+  // following a link to the page from another site is allowed
+  assert.ok(!csrfBlocked(r('GET', '/', { 'sec-fetch-site': 'cross-site', 'sec-fetch-mode': 'navigate' })));
+});
+
+test('server: cross-site requests with the right password are still refused', async (t) => {
+  const s = await startServer();
+  t.after(() => s.stop());
+  const auth = { Authorization: basic(DEFAULT_PASSWORD) };
+  assert.strictEqual((await s.get('/api/state', { ...auth, 'Sec-Fetch-Site': 'same-origin' })).status, 200);
+  assert.strictEqual((await s.get('/api/blackout/on', { ...auth, 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'no-cors' })).status, 403);
+  const post = await fetch(s.base + '/api/span', { method: 'POST', headers: { ...auth, Origin: 'http://evil.example', 'Content-Type': 'application/json' }, body: '{}' });
+  assert.strictEqual(post.status, 403);
+  assert.strictEqual((await s.get('/api/blackout/on', auth)).status, 200, 'a script with the password still works');
 });

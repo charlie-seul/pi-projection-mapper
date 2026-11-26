@@ -106,4 +106,24 @@ function originOk(origin, host) {
   }
 }
 
-module.exports = { createAuth, originOk, DEFAULT_PASSWORD };
+// A browser re-sends the remembered password with EVERY request to the Pi, including ones a web page from another site
+// triggers (an <img src=".../api/blackout/on">, a hidden form). So the HTTP side refuses what the browser itself marks as
+// cross-site: `Sec-Fetch-Site: cross-site` on the API (a plain link click to a page is fine), and an `Origin` that is not
+// the page's own on anything that changes state. Requests with neither header (curl, HomeSeer, scripts) are unaffected.
+function csrfBlocked(req) {
+  const h = req.headers || {};
+  const url = req.originalUrl || req.url || '';
+  if (h['sec-fetch-site'] === 'cross-site') {
+    const pageNavigation = h['sec-fetch-mode'] === 'navigate' && req.method === 'GET' && !url.startsWith('/api/');
+    if (!pageNavigation) return true;
+  }
+  if (h.origin && req.method !== 'GET' && req.method !== 'HEAD' && !originOk(h.origin, h.host)) return true;
+  return false;
+}
+
+function csrfGuard(req, res, next) {
+  if (csrfBlocked(req)) return res.status(403).type('text').send('Cross-site request refused');
+  return next();
+}
+
+module.exports = { createAuth, originOk, csrfBlocked, csrfGuard, DEFAULT_PASSWORD };

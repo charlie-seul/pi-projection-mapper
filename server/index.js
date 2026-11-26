@@ -18,7 +18,7 @@ const {
   IMAGE_EXT, MEDIA_EXT,
 } = require('./state');
 const Span = require('../public/span.js'); // shared with the output page (experimental span mode)
-const { createAuth, originOk } = require('./auth');
+const { createAuth, originOk, csrfGuard } = require('./auth');
 
 const PORT = Number(process.env.PORT || 3000);
 const ROOT = path.join(__dirname, '..');
@@ -61,6 +61,7 @@ const app = express();
 const PASSWORD_FILE = path.resolve(process.env.PASSWORD_FILE || path.join(ROOT, 'password.txt'));
 const auth = createAuth({ file: PASSWORD_FILE, trustLocalhost: process.env.PM_TRUST_LOCALHOST !== '0' });
 auth.ensureFile();
+app.use(csrfGuard); // refuse what the browser marks as cross-site (the remembered password would otherwise ride along)
 app.use(auth.middleware);
 app.use(express.json({ limit: '1mb' }));
 app.use(express.static(path.join(ROOT, 'public')));

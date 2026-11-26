@@ -133,8 +133,9 @@ asks once and remembers it; any user name works). The default is **`projectionma
 - Scripts and home-automation systems send it with their request: `curl -u :projectionmapper http://pi.local:3000/...`,
   or `http://user:projectionmapper@pi.local:3000/...` in HomeSeer. (Do not open the *page* with the password in its
   address: use the browser's own prompt.)
-- Ten wrong passwords in a minute lock that address out for a minute. The WebSocket accepts only the page's own origin,
-  so a web page from another site cannot drive the Pi.
+- Ten wrong passwords in a minute lock that address out for a minute. A browser re-sends the remembered password with
+  every request, so requests it marks as cross-site (an image or form on another website pointing at the Pi) and
+  WebSocket connections from another origin are refused. Scripts and home automation are not affected.
 - It is plain HTTP on a trusted network: anyone who can sniff the network can read the password. It keeps casual visitors
   and stray web pages out. Do not expose the Pi to the internet. Uploads accept video and image types only (images are
   checked), each file up to 2 GB (`MAX_UPLOAD_MB`).
