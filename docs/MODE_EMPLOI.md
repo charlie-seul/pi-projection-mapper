@@ -161,14 +161,14 @@ Dans la section **Playback** :
 Dans la section **Appearance** : **Fit** (*Fill (crop)* recadre, *Fit (letterbox)* met des bandes noires, *Stretch* étire), **Flip H / Flip V** (miroir), **Opacity**, **Brightness**.
 
 ### 7.9 Sans mapping : le lecteur plein écran (« Player »)
-Si tu veux juste **une ou plusieurs vidéos en boucle, en plein écran, sans aucune déformation** (comme un lecteur vidéo basique), n'utilise pas les fenêtres : utilise la carte **Player**, tout en haut de la colonne de droite.
+Si tu veux juste **une ou plusieurs vidéos en boucle, en plein écran, sans aucune déformation** (comme un lecteur vidéo basique), n'utilise pas les fenêtres : utilise la carte **Fullscreen player**, entre **Windows** et **Media** dans la colonne de droite. Ses boutons (lecture, pause, liste…) ne pilotent **que ce lecteur**, jamais tes fenêtres, et ils n'apparaissent que quand l'interrupteur **On** est allumé.
 
-1. Dans la carte **Player**, choisis une vidéo de ta bibliothèque et clique **Add** (répète pour en ajouter plusieurs, ou colle une adresse `http(s)://`). Les boutons ↑ ↓ ✕ de la liste changent l'ordre ou retirent une vidéo, ▶ la lance tout de suite.
-2. Coche **Fullscreen player**. La vidéo passe en plein écran sur ce projecteur.
+1. Allume **On** dans la carte, puis choisis une vidéo de ta bibliothèque et clique **Add** (répète pour en ajouter plusieurs, ou colle une adresse `http(s)://`). Les boutons ↑ ↓ ✕ de la liste changent l'ordre ou retirent une vidéo, ▶ la lance tout de suite.
+2. Dès que **On** est allumé, la vidéo passe en plein écran sur ce projecteur.
 3. Règle **Loop** : *Playlist* (toute la liste en boucle, une seule vidéo tourne donc en boucle), *Single clip* (la vidéo en cours en boucle), *Play once* (une fois, puis arrêt à la fin).
 4. **Fit** : *Fit (letterbox)* garde le format avec des bandes noires, *Fill (crop)* remplit l'écran en coupant, *Stretch* étire. **Mute**, volume, **Shuffle**, ⏮ ⏸ ⏭ comme sur un lecteur.
 
-**Tes fenêtres mappées sont mises en pause et cachées** tant que le lecteur est allumé (elles ne consomment plus rien) : décoche **Fullscreen player** et ton mapping revient exactement comme avant. Rien n'est effacé.
+**Tes fenêtres mappées sont mises en pause et cachées** tant que le lecteur est allumé (elles ne consomment plus rien) : éteins **On** et ton mapping revient exactement comme avant. Rien n'est effacé.
 
 Le lecteur est **par sortie** : PORT 1 et PORT 2 ont chacun le leur. Il n'est pas disponible pendant le mode *Span* expérimental. On peut aussi l'allumer ou l'éteindre depuis un autre système (HomeSeer, Home Assistant…) avec ces adresses : `http://videopi1.local:3000/api/player/on` et `/api/player/off` (idem sur le port 3001 pour PORT 2).
 

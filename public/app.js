@@ -1112,6 +1112,8 @@
     const blocked = spanIsOn();
     $('plOn').checked = p.enabled && !blocked;
     $('plOn').disabled = blocked;
+    // The controls below drive the fullscreen player only, never the mapped windows: show them only while it is on.
+    $('plBody').hidden = !p.enabled || blocked;
     const ol = $('plList');
     ol.replaceChildren();
     const cur = status.player ? status.player.idx : 0;
@@ -1151,8 +1153,8 @@
     $('plNote').textContent = blocked
       ? 'Not available while span is on.'
       : p.enabled
-        ? 'Player is on: your mapped windows are paused and hidden. Untick to get your mapping back.'
-        : '';
+        ? 'On: this plays a plain fullscreen list and your mapped windows are paused and hidden. These controls are for the player only. Turn it off to get your mapping back.'
+        : 'Off. Turn it on to play a plain fullscreen video list. Your windows are not affected until then.';
   }
   function initPlayer() {
     bind('plOn', 'change', () => setPlayer({ enabled: $('plOn').checked }));
