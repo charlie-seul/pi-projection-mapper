@@ -1,6 +1,6 @@
 # Pi Projection Mapper
 
-> Derived from [jeffmealiffe/pi-projection-mapper](https://github.com/jeffmealiffe/pi-projection-mapper) (MIT, (c) 2026 Jeff Mealiffe). Added here: second HDMI output (port 2), Raspberry Pi status panel with reboot/shutdown, Pi OS Lite compositor setup (`scripts/setup-port2.sh`).
+> Derived from [jeffmealiffe/pi-projection-mapper](https://github.com/jeffmealiffe/pi-projection-mapper) (MIT, (c) 2026 Jeff Mealiffe), whose idea and core (per-window keystone, scenes, output page) this builds on. Added here: two independent HDMI outputs, a Raspberry Pi panel (status, reboot/shutdown, Wi-Fi), photos in playlists, a plain fullscreen player, aspect-ratio lock, a shared password, a one-shot installer for a fresh Pi (Lite or Desktop), and an experimental two-projector *Span* mode.
 
 **Guide en français pour débutants en vidéo : [docs/MODE_EMPLOI.md](docs/MODE_EMPLOI.md)**
 (first steps, aligning with the test patterns, two outputs, sound, troubleshooting).
@@ -16,7 +16,9 @@ Built for Halloween rear-projection onto small windows, but works for any multi-
 - **Independent sources**: each window has its own playlist of uploaded clips or `http(s)` video URLs.
 - **Appearance**: fit (crop/letterbox/stretch), opacity, brightness, flip H/V, stacking order.
 - **Scenes**: save every window's playlist, playback and appearance (and blackout) as a named scene, apply with one click or over HTTP. Geometry/keystone is never part of a scene, so switching scenes can't break alignment.
-- **Alignment aids**: calibration grid, per-window outline, blackout.
+- **Alignment aids**: test patterns per window or for all (grid, grid + circle, colour bars, checkerboard), per-window outline, blackout. A *Ratio* lock keeps the picture's proportions while you pull corners in perspective; *Precision* mode (Cmd/Ctrl) makes drags about 7 times finer; *Reset window* goes back to a flat, centred rectangle in the video's format.
+- **Portrait videos and photos**: a window follows the format of the first clip added (portrait stays portrait); JPG/PNG/WebP/GIF/AVIF sit in playlists next to videos.
+- **Two outputs, one Pi**: independent PORT 1 / PORT 2 pages and Chromium kiosks, per-display audio output, a fullscreen *Player* mode with no mapping.
 - **Live preview** in the control page, multi-client safe (phone + laptop at once), state persists across restarts.
 
 ## How it works
@@ -35,7 +37,7 @@ configured from `http://<pi-hostname>.local:3000/`.
 Raspberry Pi OS 64-bit (Debian 13 "Trixie"), **Lite or Desktop**. One script installs everything:
 
 ```bash
-git clone https://github.com/charlie-seul/pi-projection-mapper.git   # private repo: `gh repo clone` or an access token
+git clone https://github.com/charlie-seul/pi-projection-mapper.git   # if the repository is private: `gh repo clone` or an access token
 cd pi-projection-mapper
 scripts/install.sh        # add --dry-run to see what it would do without changing anything
 sudo reboot               # plug the HDMI display(s) in first
@@ -56,7 +58,7 @@ output as systemd services, and on Lite sets up a minimal labwc session (no desk
 - The *Raspberry Pi* card shows IP, temperature, load, HDMI connectors, each display's audio output (HAT, HDMI,
   or a Pi 4's jack), and Reboot / Shutdown buttons.
 - A sound HAT without an EEPROM needs its `dtoverlay=` line in `/boot/firmware/config.txt`.
-- A Pi 5 has no hardware H.264 decoder: pre-scale clips (see *Performance tips*).
+- A Pi 5 has no hardware H.264 decoder: pre-scale clips (see *Performance* and *Video and photo formats*).
 - Developed and tested on a Raspberry Pi 5 with Trixie.
 
 ## Upstream installer (Pi OS desktop, single output)
@@ -101,25 +103,45 @@ curl -u :projectionmapper http://pi.local:3000/api/blackout/on             # or 
 curl -u :projectionmapper http://pi.local:3000/api/pause                   # or /play (all windows)
 ```
 
-## Performance tips for the Pi
+## Performance (Raspberry Pi 5)
 
-Measured on a **Raspberry Pi 3B** (Pi OS Trixie, 64-bit, Chromium 156, software-composited because no display was
-attached; real HDMI output may do better). Dropped frames, 30 fps H.264 clips:
+Measured on a **Raspberry Pi 5 (8 GB)**, Pi OS Lite (Debian 13 "Trixie", 64-bit), Chromium 156, CPU governor `performance`,
+two HDMI outputs plugged in (a 2560×1080 projector and a 1920×1080 TV), the Pi controlled over Wi-Fi.
 
-| Playing | Dropped |
+| Playing at the same time | Result over 10 s of live status |
 | --- | --- |
-| one 640×360 | ~1% |
-| two 640×360 | ~4% |
-| two 640×360 + one 1280×720 | ~30% (on *every* window) |
+| PORT 1: three mapped windows with 1280×720 H.264 clips (25 and 29.97 fps) plus one window cycling four photos<br>PORT 2: two mapped windows with 1280×720 H.264 clips | **0 dropped frames** on all five videos, full frame rate |
+| Whole Pi during that run | CPU about **31 to 34 %** of the four cores (roughly 1.3 cores), **1.4 GB** of 8 GB RAM, no swap, **62 °C**, no throttling (`throttled=0x0`) |
 
-Takeaway on a 3B: several small windows are fine, a single 720p clip drags all of them down. The control UI shows
-live dropped-frame counts under the player so you can tune. Dropped frames are per-window in the status feed.
+What this does and does not tell you:
 
-- **Pre-scale clips** to about the size the window occupies on the projector. A 4K clip in a 300 px window wastes decode time.
-  `scripts/transcode.sh input.mov 960 30` makes a Pi-friendly H.264 MP4 in `media/`.
-- Pi 4 has hardware H.264 decode; Pi 5 decodes H.264 in software (fine for several 720p clips, fewer at 1080p).
-  Use H.264 MP4 or WebM VP9 at modest bitrates.
-- Use `muted` windows unless you need audio (HDMI audio goes to the projector; `Mute` is on by default).
+- The Pi 5 has **no hardware H.264 decoder** that Chromium can use, so decoding is done in software. Five 720p clips
+  at once leave about two thirds of the CPU free. **Not measured:** 1080p or 4K clips, 60 fps, HEVC, more than five
+  videos, runs of several hours (a memory-leak soak test is still to do), or the Span mode on real projectors.
+- Each window's video is decoded at its own resolution, so a clip much larger than the window it fills wastes CPU.
+  Pre-scale clips to about the size they occupy on the projector (`scripts/transcode.sh`).
+- The control UI shows live dropped-frame counts under the player; the status feed reports them per window.
+- Photos cost almost nothing once displayed. Large photos are scaled down at upload (below).
+- Use muted windows unless you need sound (`Mute` is on by default for windows; the fullscreen player is not muted).
+
+Older measurement from the upstream project, **Raspberry Pi 3B** (software-composited, no display attached), 30 fps H.264:
+one 640×360 clip dropped about 1 %, two about 4 %, two plus one 1280×720 about 30 % on every window. On a 3B several
+small windows are fine and a single 720p clip drags the others down; a Pi 4 has hardware H.264 decode.
+
+## Video and photo formats
+
+- **Safe choice for videos: MP4, H.264 (Main or High profile), `yuv420p`, AAC stereo audio.** The files used for the
+  measurements above are exactly that: H.264 Main, 1280×720, 25 or 29.97 fps, 0.3 to 1.4 Mbit/s video, AAC-LC 128 kbit/s.
+- The library accepts `.mp4 .m4v .webm .mov .mkv .ogv .ogg`; what plays is whatever Chromium can decode (H.264, VP8,
+  VP9, AV1 in the right container). When a file will not play the output reports `cannot play <file>` in the status feed.
+- To convert a clip to a Pi-friendly file: `scripts/transcode.sh input.mov 1280 30` (width and frame rate are optional;
+  writes an H.264 MP4 with `faststart` into `media/`). Equivalent ffmpeg command:
+  `ffmpeg -i in.mov -vf "scale=1280:-2,fps=30" -c:v libx264 -profile:v high -pix_fmt yuv420p -crf 23 -preset slow -c:a aac -b:a 128k -movflags +faststart out.mp4`
+- **Photos:** `.jpg .jpeg .png .webp .gif .avif`. Each stays on screen for *Seconds per photo* (5 by default, 1 to 3600, set
+  per window and for the player). Photos over about 2200 px on the long side are scaled to 1920 px at upload with ffmpeg
+  (animated GIFs are left alone; if ffmpeg cannot decode a format such as AVIF, the original is kept). The first bytes of
+  every image are checked against its extension and rejected otherwise.
+- Uploads are limited to 2 GB per file (`MAX_UPLOAD_MB`). There is no crossfade between two photos yet.
 
 ## Security
 
@@ -140,20 +162,54 @@ asks once and remembers it; any user name works). The default is **`projectionma
   and stray web pages out. Do not expose the Pi to the internet. Uploads accept video and image types only (images are
   checked), each file up to 2 GB (`MAX_UPLOAD_MB`).
 
+## Span (experimental): status and to do
+
+*Span* shows **one wide canvas across both HDMI outputs** (two identical projectors side by side, with an optional blended
+overlap). It is **off by default and costs nothing while off** (no process, no timer, no extra rendering). Turn it on from the
+*Span · 2 projectors* card on PORT 1; the guide describes the alignment steps (section 10.b).
+
+**Done**
+
+- [x] One canvas of `2 × width − overlap` pixels, each output shows its own half; windows and videos can cross the join
+- [x] Gamma-corrected blend in the overlap (the light of both projectors adds up to a constant; unit-tested)
+- [x] 4-corner keystone for each projector's whole picture, edited on the preview
+- [x] Black-level lift outside the overlap, so a single projector's black matches the lifted black of the overlap
+- [x] Right output follows the left one's clock for videos on both halves (about 20 ms apart in tests, under one frame at 25 fps); one sound, from the left
+- [x] Videos off a projector's half are paused there; PORT 2 goes back to its previous state when Span is turned off
+- [x] Switching only through `POST /api/span` (it restarts both displays); a client message cannot toggle it
+
+**To do**
+
+- [ ] **Test on two real projectors.** Everything so far ran with simulated outputs; the real hand-over of both kiosks, the blend and the black lift are unverified on hardware
+- [ ] Soak test: hours of playback across the join (memory, drift of the follower)
+- [ ] A dedicated alignment pattern for the overlap (today: a window across both projectors with the *Grid only* test pattern)
+- [ ] Colour matching: the black lift is one grey level set by eye; no per-channel correction, no match for two projectors that differ in brightness or colour
+- [ ] Adjustable blend curve (fixed at gamma 2.2) and a guided black-level calibration
+- [ ] Outputs with different resolutions (both are assumed to be `Projector width` wide) and non-1080p heights
+- [ ] More than two projectors, or a vertical or 2×2 layout
+- [ ] Decode a video once instead of twice when it spans both halves (cost today: two decodes, in software)
+- [ ] Frame-accurate sync (shared clock) for 60 fps content; photos are only index-synced
+- [ ] Fullscreen player and Span together (the player is disabled while Span is on)
+
 ## Layout
 
 | Path | Purpose |
 | --- | --- |
-| `server/` | Express + WebSocket server, state validation, media API |
-| `public/output.js` | Output renderer (video elements + homography warp) |
-| `public/app.js` | Control UI (preview overlay, keystone handles, panels) |
-| `public/homography.js` | Rect → quad matrix solver (unit-tested) |
-| `scripts/`, `deploy/` | Pi install, kiosk launcher, transcoder, systemd unit |
+| `server/index.js` | Express + WebSocket server, media API, system/Wi-Fi/audio/Span/player endpoints |
+| `server/state.js` | State model and validation (windows, scenes, player, span) |
+| `server/auth.js` | Shared password, rate limit, cross-site request guard, WebSocket origin check |
+| `public/output.js` | Output renderer (video and photo elements, homography warp, player, span views) |
+| `public/app.js`, `public/index.html`, `public/app.css` | Control UI |
+| `public/homography.js` | Rect → quad matrix solver, aspect-ratio lock maths (unit-tested) |
+| `public/span.js` | Span helpers: views, blend curve, follower sync (unit-tested) |
+| `scripts/`, `deploy/` | Pi installer, kiosk launcher, transcoder, labwc and polkit config, systemd units |
+| `test/` | `npm test`: state, geometry, span maths, and tests that start the real server (password, WebSocket, uploads) |
+| `docs/MODE_EMPLOI.md` | User guide in French for people new to video mapping |
 
 ## Roadmap ideas
 
-HLS/RTSP sources, edge-blend/feather masks, scenes/presets with triggers (MQTT / HomeSeer / motion sensor),
-curved (mesh) warp, per-window schedules.
+HLS/RTSP sources, MQTT triggers, crossfade between photos and clips, curved (mesh) warp, per-window schedules,
+export/import of a whole project (state and media), a hardware-decode path for Chromium if one becomes available.
 
 ## License
 
