@@ -52,3 +52,62 @@ test('scenes capture playback but not geometry, and apply by id or name', () => 
   assert.deepStrictEqual(out[0].quad, [[0, 0], [9, 0], [9, 9], [0, 9]]);
   assert.strictEqual(findScene(st, 's1').name, 'Spooky');
 });
+
+// ---- proportions kept in perspective ----------------------------------------------------------------
+// Project a real w x h rectangle, tilted in space, through a pinhole (f, pp) and give back the canvas quad.
+function viewQuad(w, h, f, u0, v0, rx, ry, tz, tx = 0, ty = 0) {
+  const pts = [[-w / 2, -h / 2], [w / 2, -h / 2], [w / 2, h / 2], [-w / 2, h / 2]];
+  return pts.map(([x, y]) => {
+    let X = x, Y = y, Z = 0;
+    [Y, Z] = [Y * Math.cos(rx) - Z * Math.sin(rx), Y * Math.sin(rx) + Z * Math.cos(rx)];
+    [X, Z] = [X * Math.cos(ry) + Z * Math.sin(ry), -X * Math.sin(ry) + Z * Math.cos(ry)];
+    X += tx; Y += ty; Z += tz;
+    return [u0 + (f * X) / Z, v0 + (f * Y) / Z];
+  });
+}
+const F = 1.3 * 1920;
+const U0 = 960;
+const V0 = 540;
+
+test('quadAspect recovers the real ratio of a tilted rectangle', () => {
+  for (const [w, h] of [[16, 9], [4, 3], [1, 1], [9, 16]]) {
+    for (const [rx, ry] of [[0, 0], [0.3, 0], [0, -0.4], [0.35, 0.25], [-0.5, 0.4]]) {
+      const q = viewQuad(w, h, F, U0, V0, rx, ry, 8 * Math.max(w, h), 1.5, -1);
+      const r = H.quadAspect(q, F, U0, V0);
+      assert.ok(Math.abs(r - w / h) < 1e-6 * (w / h), `${w}:${h} rx=${rx} ry=${ry} got ${r}`);
+    }
+  }
+});
+
+test('quadAspect of a plain rectangle is its side ratio, whatever the focal length', () => {
+  const q = [[100, 100], [500, 100], [500, 300], [100, 300]];
+  assert.ok(Math.abs(H.quadAspect(q, F, U0, V0) - 2) < 1e-9);
+  assert.ok(Math.abs(H.quadAspect(q, 500, U0, V0) - 2) < 1e-9);
+});
+
+test('quadAspect rejects a non-convex quad', () => {
+  assert.ok(Number.isNaN(H.quadAspect([[0, 0], [100, 0], [20, 20], [0, 100]], F, U0, V0)));
+});
+
+test('constrainCorner keeps the ratio and stays near the pointer', () => {
+  const A = 16 / 9;
+  const q = viewQuad(16, 9, F, U0, V0, 0.2, -0.15, 140);
+  const i = 2;
+  const target = [q[i][0] + 40, q[i][1] - 25];
+  const p = H.constrainCorner(q, i, target, A, F, U0, V0);
+  assert.ok(p, 'a solution exists');
+  const r = H.quadAspect(q.map((c, j) => (j === i ? p : c)), F, U0, V0);
+  assert.ok(Math.abs(Math.log(r / A)) < 1e-4, `ratio ${r}`);
+  assert.ok(Math.hypot(p[0] - target[0], p[1] - target[1]) < 60, 'close to the pointer');
+});
+
+test('fitAspect un-flattens a stretched quad', () => {
+  const A = 16 / 9;
+  const good = viewQuad(16, 9, F, U0, V0, 0.2, 0.1, 100);
+  const cy = good.reduce((s, p) => s + p[1], 0) / 4;
+  const flat = good.map(([x, y]) => [x, cy + (y - cy) * 0.4]);
+  assert.ok(H.quadAspect(flat, F, U0, V0) > A * 1.5);
+  const fixed = H.fitAspect(flat, A, F, U0, V0);
+  assert.ok(fixed);
+  assert.ok(Math.abs(Math.log(H.quadAspect(fixed, F, U0, V0) / A)) < 0.01);
+});

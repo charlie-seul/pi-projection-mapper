@@ -38,6 +38,7 @@ function defaultWindow(n = 1) {
     flipV: false,
     showOutline: false,
     mire: 'off',
+    lockRatio: true, // pulling corners keeps the picture's proportions (see Homography.constrainCorner)
   };
 }
 
@@ -70,6 +71,7 @@ function sanitizeWindow(w) {
     flipV: !!w.flipV,
     showOutline: !!w.showOutline,
     mire: MIRES.includes(w.mire) ? w.mire : 'off',
+    lockRatio: w.lockRatio !== false,
   };
 }
 

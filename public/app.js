@@ -183,14 +183,41 @@
     else renderOverlay();
   }
 
+  // Ratio lock: the projector is modelled as a pinhole with an assumed throw ratio (focal length / image width) and the
+  // optical axis at the canvas centre. Only matters for strong perspective; a straight rectangle is exact whatever it is.
+  const PROJ_THROW = 1.3;
+  const intrinsics = () => [PROJ_THROW * state.canvas.w, state.canvas.w / 2, state.canvas.h / 2];
+  const ratioLocked = (w) => w.lockRatio !== false;
+
+  // Move one corner of `quad` to `target`; with the ratio lock it slides to the nearest spot that keeps w:h.
+  // Returns the new quad, or null when no such spot exists (then nothing moves).
+  function moveCorner(w, quad, corner, target, free) {
+    const out = quad.map((p) => [...p]);
+    if (free || !ratioLocked(w)) {
+      out[corner] = [Math.round(target[0]), Math.round(target[1])];
+      return out;
+    }
+    const [f, u0, v0] = intrinsics();
+    const p = Homography.constrainCorner(quad, corner, target, w.size.w / w.size.h, f, u0, v0);
+    if (!p) return null;
+    out[corner] = [Math.round(p[0] * 10) / 10, Math.round(p[1] * 10) / 10];
+    return out;
+  }
+
   overlay.addEventListener('pointermove', (e) => {
     if (!drag) return;
     const [x, y] = toCanvas(e);
     const dx = x - drag.start[0];
     const dy = y - drag.start[1];
-    const quad = drag.quad.map((p, i) =>
-      drag.corner < 0 || drag.corner === i ? [Math.round(p[0] + dx), Math.round(p[1] + dy)] : p
-    );
+    let quad;
+    if (drag.corner < 0) {
+      quad = drag.quad.map((p) => [Math.round(p[0] + dx), Math.round(p[1] + dy)]);
+    } else {
+      const w = win(drag.id);
+      const p = drag.quad[drag.corner];
+      quad = w && moveCorner(w, drag.quad, drag.corner, [p[0] + dx, p[1] + dy], e.altKey);
+      if (!quad) return;
+    }
     patchWindow(drag.id, { quad }, { live: true });
   });
   const endDrag = () => {
@@ -224,7 +251,14 @@
     const d = { ArrowLeft: [-step, 0], ArrowRight: [step, 0], ArrowUp: [0, -step], ArrowDown: [0, step] }[e.key];
     if (!d) return;
     e.preventDefault();
-    const quad = w.quad.map((p, i) => (selCorner === null || selCorner === i ? [p[0] + d[0], p[1] + d[1]] : p));
+    let quad;
+    if (selCorner === null) {
+      quad = w.quad.map((p) => [p[0] + d[0], p[1] + d[1]]);
+    } else {
+      const p = w.quad[selCorner];
+      quad = moveCorner(w, w.quad, selCorner, [p[0] + d[0], p[1] + d[1]], e.altKey);
+      if (!quad) return;
+    }
     patchWindow(w.id, { quad }, { live: true });
   });
 
@@ -368,6 +402,7 @@
     setVal('wName', w.name);
     setVal('wEnabled', w.enabled);
     setVal('wOutline', w.showOutline);
+    setVal('wRatio', ratioLocked(w));
     setVal('wMire', w.mire || 'off');
     setVal('wMuted', w.muted);
     setVal('wVolume', Math.round(w.volume * 100));
@@ -523,6 +558,17 @@
     renderWinList();
   });
   onWin('wOutline', 'change', (w, el) => patchWindow(w.id, { showOutline: el.checked }));
+  onWin('wRatio', 'change', (w, el) => {
+    const patch = { lockRatio: el.checked };
+    if (el.checked) {
+      // Switching the lock on: reshape the quad once so the picture is not already squashed.
+      const [f, u0, v0] = intrinsics();
+      const q = Homography.fitAspect(w.quad, w.size.w / w.size.h, f, u0, v0);
+      if (q) patch.quad = q;
+      else alert('The shape is too distorted to correct automatically. Use "Reset keystone", then pull the corners again.');
+    }
+    patchWindow(w.id, patch);
+  });
   onWin('wMire', 'change', (w, el) => {
     patchWindow(w.id, { mire: el.value });
     syncMireAll();

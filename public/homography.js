@@ -59,5 +59,76 @@
     return [(a * x + b * y + c) / k, (d * x + e * y + f) / k];
   }
 
-  return { fromRect, matrix3d, apply };
+  // ---- keeping the picture's proportions while the quad is in perspective -----------------------------
+  // The projector is modelled as a pinhole camera (focal length f, principal point u0,v0, in canvas pixels). A quad
+  // [TL,TR,BR,BL] on the canvas is then the image of a real rectangle lying on the wall; its true width/height follows
+  // from the quad alone (Zhang & He, "Whiteboard scanning and image enhancement"). Keeping that ratio equal to the
+  // window's w:h is what stops the video from looking squashed or stretched when corners are pulled.
+  const cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+
+  // Real width/height of the rectangle seen as `quad`; NaN when the quad is not a plausible view of a rectangle.
+  function quadAspect(quad, f, u0, v0) {
+    const m = quad.map(([x, y]) => [x - u0, y - v0, 1]);
+    const m1 = m[0];
+    const m2 = m[1];
+    const m4 = m[2];
+    const m3 = m[3];
+    const k2 = dot(cross(m1, m4), m3) / dot(cross(m2, m4), m3);
+    const k3 = dot(cross(m1, m4), m2) / dot(cross(m3, m4), m2);
+    if (!(k2 > 0 && k3 > 0) || !isFinite(k2) || !isFinite(k3)) return NaN;
+    const n2 = m2.map((v, i) => k2 * v - m1[i]);
+    const n3 = m3.map((v, i) => k3 * v - m1[i]);
+    const len2 = (n) => (n[0] * n[0] + n[1] * n[1]) / (f * f) + n[2] * n[2];
+    const r = Math.sqrt(len2(n2) / len2(n3));
+    return isFinite(r) && r > 0 ? r : NaN;
+  }
+
+  // Move corner `i` towards `target`, but only to a position where the real ratio stays `aspect` (the nearest one,
+  // found by Newton steps on log(ratio)). Returns [x, y], or null when no such position exists nearby.
+  function constrainCorner(quad, i, target, aspect, f, u0, v0) {
+    const g = (p) => Math.log(quadAspect(quad.map((c, j) => (j === i ? p : c)), f, u0, v0) / aspect);
+    let p = [target[0], target[1]];
+    const e = 0.5;
+    for (let it = 0; it < 40; it++) {
+      const v = g(p);
+      if (!isFinite(v)) return null;
+      if (Math.abs(v) < 1e-5) return p;
+      const gx = (g([p[0] + e, p[1]]) - g([p[0] - e, p[1]])) / (2 * e);
+      const gy = (g([p[0], p[1] + e]) - g([p[0], p[1] - e])) / (2 * e);
+      const n2 = gx * gx + gy * gy;
+      if (!isFinite(n2) || n2 < 1e-14) return null;
+      let sx = (v * gx) / n2;
+      let sy = (v * gy) / n2;
+      const L = Math.hypot(sx, sy);
+      if (L > 50) { sx *= 50 / L; sy *= 50 / L; } // damp huge steps
+      p = [p[0] - sx, p[1] - sy];
+    }
+    const v = g(p);
+    return isFinite(v) && Math.abs(v) < 1e-3 ? p : null;
+  }
+
+  // Reshape a whole quad so its real ratio becomes `aspect`: stretch it about its centre by a factor a horizontally
+  // and 1/a vertically (area kept), a found by bisection. Returns the new quad, or null if none works.
+  function fitAspect(quad, aspect, f, u0, v0) {
+    const cx = quad.reduce((s, p) => s + p[0], 0) / 4;
+    const cy = quad.reduce((s, p) => s + p[1], 0) / 4;
+    const at = (a) => quad.map(([x, y]) => [cx + (x - cx) * a, cy + (y - cy) / a]);
+    const g = (a) => Math.log(quadAspect(at(a), f, u0, v0) / aspect);
+    let lo = 0.2;
+    let hi = 5;
+    const glo = g(lo);
+    const ghi = g(hi);
+    if (!isFinite(glo) || !isFinite(ghi) || glo * ghi > 0) return null;
+    for (let it = 0; it < 60; it++) {
+      const mid = Math.sqrt(lo * hi);
+      const gm = g(mid);
+      if (!isFinite(gm)) return null;
+      if ((gm < 0) === (glo < 0)) lo = mid;
+      else hi = mid;
+    }
+    return at(Math.sqrt(lo * hi)).map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]); // 0.1 px: whole pixels would drift the ratio
+  }
+
+  return { fromRect, matrix3d, apply, quadAspect, constrainCorner, fitAspect };
 });
