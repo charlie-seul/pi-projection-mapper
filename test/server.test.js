@@ -5,6 +5,7 @@ const test = require('node:test');
 const assert = require('node:assert');
 const { spawn } = require('node:child_process');
 const fs = require('node:fs');
+const http = require('node:http');
 const net = require('node:net');
 const os = require('node:os');
 const path = require('node:path');
@@ -51,6 +52,18 @@ async function startServer(extraEnv = {}) {
       fs.rmSync(dir, { recursive: true, force: true });
     },
   };
+}
+
+// Node's fetch adds its own `Sec-Fetch-Mode: cors`, which would hide what a real browser navigation sends: use raw http.
+function rawGet(port, pathname, headers) {
+  return new Promise((resolve, reject) => {
+    const req = http.request({ host: '127.0.0.1', port, path: pathname, method: 'GET', headers }, (res) => {
+      res.resume();
+      res.on('end', () => resolve(res.statusCode));
+    });
+    req.on('error', reject);
+    req.end();
+  });
 }
 
 function wsTry(url, headers) {
@@ -243,10 +256,13 @@ test('server: cross-site requests with the right password are still refused', as
   const post = await fetch(s.base + '/api/span', { method: 'POST', headers: { ...auth, Origin: 'http://evil.example', 'Content-Type': 'application/json' }, body: '{}' });
   assert.strictEqual(post.status, 403);
   // spelling tricks do not turn an API call into a page: Express routes are case-insensitive
-  const nav = { ...auth, 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'navigate' };
-  assert.strictEqual((await s.get('/API/blackout/on', nav)).status, 403);
-  assert.strictEqual((await s.get('/Api/pause', { ...auth, 'Sec-Fetch-Site': 'same-site', 'Sec-Fetch-Mode': 'no-cors' })).status, 403);
-  assert.strictEqual((await s.get('/api/blackout/on', { ...auth, Referer: 'http://evil.example/x.html' })).status, 403);
-  assert.strictEqual((await s.get('/', nav)).status, 200, 'a link from another site to the page itself opens it');
+  const nav = { Host: `127.0.0.1:${s.port}`, Authorization: auth.Authorization, 'Sec-Fetch-Site': 'cross-site', 'Sec-Fetch-Mode': 'navigate' };
+  assert.strictEqual(await rawGet(s.port, '/API/blackout/on', nav), 403);
+  assert.strictEqual(await rawGet(s.port, '/Api/pause', { ...nav, 'Sec-Fetch-Site': 'same-site', 'Sec-Fetch-Mode': 'no-cors' }), 403);
+  const { 'Sec-Fetch-Site': _site, 'Sec-Fetch-Mode': _mode, ...noMetadata } = nav; // an older browser: no Fetch Metadata
+  assert.strictEqual(await rawGet(s.port, '/api/blackout/on', { ...noMetadata, Referer: 'http://evil.example/x.html' }), 403);
+  assert.strictEqual(await rawGet(s.port, '/api/blackout/on', { ...noMetadata, Referer: `http://127.0.0.1:${s.port}/` }), 200, 'our own page as referer');
+  assert.strictEqual(await rawGet(s.port, '/', nav), 200, 'a link from another site to the page itself opens it');
+  assert.strictEqual(await rawGet(s.port, '/output.html?role=preview', nav), 200);
   assert.strictEqual((await s.get('/api/blackout/on', auth)).status, 200, 'a script with the password still works');
 });
