@@ -195,7 +195,7 @@ app.get('/api/system', (_req, res) => {
 // grants, so requiring it plus an explicit confirm stops drive-by requests from other web pages.
 // Anyone on the LAN who can reach this page can still use it (same trust model as the rest of the UI).
 const POWER = { reboot: 'reboot', shutdown: 'poweroff' };
-app.post('/api/system/:action', (req, res) => {
+app.post('/api/system/:action', hostGuard, (req, res) => {
   const cmd = POWER[req.params.action];
   if (!cmd) return res.status(400).json({ error: 'use /reboot or /shutdown' });
   if (!req.is('application/json') || !req.body || req.body.confirm !== true) {
@@ -312,12 +312,24 @@ async function savedWifi() {
   for (const l of out.split('\n')) {
     const [name, type] = splitTerse(l);
     if (type !== '802-11-wireless') continue;
+    // Always list the profile: the rollback below compares names, so one must never silently drop out.
+    let ssid = '';
     try {
-      const ssid = (await nmcli(['-e', 'no', '-g', '802-11-wireless.ssid', 'connection', 'show', 'id', name], 10000)).trim();
-      res.push({ name, ssid });
-    } catch (_) { /* profile vanished meanwhile */ }
+      ssid = (await nmcli(['-e', 'no', '-g', '802-11-wireless.ssid', 'connection', 'show', 'id', name], 10000)).trim();
+    } catch (_) { /* unknown SSID: still counted as an existing profile */ }
+    res.push({ name, ssid });
   }
   return res;
+}
+
+// DNS-rebinding guard for the sensitive endpoints: the Host must be an IP address, localhost, this machine's name
+// or a .local name. A page served from an attacker's domain (re-pointed at the Pi) is refused.
+function hostGuard(req, res, next) {
+  const host = String(req.headers.host || '').replace(/:\d+$/, '').replace(/^\[|\]$/g, '').toLowerCase();
+  const ok = /^\d{1,3}(\.\d{1,3}){3}$/.test(host) || host.includes(':') || host === 'localhost' ||
+    host === os.hostname().toLowerCase() || host.endsWith('.local');
+  if (ok) return next();
+  res.status(403).json({ error: 'unexpected Host header' });
 }
 
 async function wifiState(rescan) {
@@ -355,7 +367,7 @@ app.get('/api/wifi', async (req, res) => {
 
 let wifiBusy = false;
 // POST /api/wifi/connect {"ssid": "...", "password": "..." (empty for a saved/open network), "hidden": false, "confirm": true}
-app.post('/api/wifi/connect', async (req, res) => {
+app.post('/api/wifi/connect', hostGuard, async (req, res) => {
   const b = req.body || {};
   if (!req.is('application/json') || b.confirm !== true) return res.status(400).json({ error: 'send JSON with "confirm": true' });
   const ssid = typeof b.ssid === 'string' ? b.ssid : '';
@@ -370,11 +382,13 @@ app.post('/api/wifi/connect', async (req, res) => {
   let dev = null;
   let previous = '';
   let before = [];
+  let snapshotTaken = false; // the rollback may only delete profiles that provably did not exist before
   try {
     dev = await wifiDevice();
     if (!dev) return res.status(503).json({ error: 'no Wi-Fi adapter' });
     previous = (await nmcli(['-e', 'no', '-g', 'GENERAL.CONNECTION', 'device', 'show', dev], 10000)).trim();
     before = await savedWifi();
+    snapshotTaken = true;
     const existing = before.find((s) => s.ssid === ssid);
     if (!password && existing) {
       await nmcli(['--wait', '45', 'connection', 'up', 'id', existing.name, 'ifname', dev], 60000);
@@ -391,9 +405,11 @@ app.post('/api/wifi/connect', async (req, res) => {
     const msg = errText(e).split(password || '\u0000').join('***');
     // Roll back: remove the profile this attempt created, then go back to the previous network.
     try {
-      const names = new Set(before.map((s) => s.name));
-      for (const s of await savedWifi()) if (!names.has(s.name)) await nmcli(['connection', 'delete', 'id', s.name], 15000).catch(() => {});
-      if (previous && previous !== '--') await nmcli(['--wait', '30', 'connection', 'up', 'id', previous, 'ifname', dev], 40000);
+      if (snapshotTaken) {
+        const names = new Set(before.map((s) => s.name));
+        for (const s of await savedWifi()) if (!names.has(s.name)) await nmcli(['connection', 'delete', 'id', s.name], 15000).catch(() => {});
+      }
+      if (dev && previous && previous !== '--') await nmcli(['--wait', '30', 'connection', 'up', 'id', previous, 'ifname', dev], 40000);
     } catch (_) { /* NetworkManager will autoconnect to a known network anyway */ }
     return res.status(500).json({ error: msg });
   } finally {

@@ -6,8 +6,7 @@ polkit.addRule(function (action, subject) {
   var allowed = [
     "org.freedesktop.NetworkManager.wifi.scan",
     "org.freedesktop.NetworkManager.network-control",
-    "org.freedesktop.NetworkManager.settings.modify.system",
-    "org.freedesktop.NetworkManager.settings.modify.own"
+    "org.freedesktop.NetworkManager.settings.modify.system"
   ];
   if (subject.user === "__USER__" && allowed.indexOf(action.id) !== -1) {
     return polkit.Result.YES;
