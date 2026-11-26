@@ -1,0 +1,13 @@
+<?xml version="1.0"?>
+<!-- labwc: pin each projection Chromium (app_id set by scripts/kiosk.sh --class) to its HDMI output.
+     Output names: `wlr-randr` (HDMI-A-1 / HDMI-A-2 on a Pi 5). UNTESTED until two displays are attached. -->
+<labwc_config>
+  <windowRules>
+    <windowRule identifier="projection-mapper-1">
+      <action name="MoveToOutput" output="HDMI-A-1"/>
+    </windowRule>
+    <windowRule identifier="projection-mapper-2">
+      <action name="MoveToOutput" output="HDMI-A-2"/>
+    </windowRule>
+  </windowRules>
+</labwc_config>

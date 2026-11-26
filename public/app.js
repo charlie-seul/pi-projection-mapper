@@ -605,7 +605,103 @@
     $('preview').src = on ? 'output.html?role=preview' : 'about:blank';
   }
 
+  // ---- second output (port 2) --------------------------------------------
+  // Instance 1 shows a "Port 2" switch + a link to the second control page; instance 2 shows its label.
+  function initPort2() {
+    const box = $('port2Box');
+    const link = $('port2Link');
+    const sw = $('port2');
+    const paint = (info) => {
+      sw.checked = !!info.port2Enabled;
+      link.hidden = !info.port2Enabled;
+      link.href = `${location.protocol}//${location.hostname}:${info.port2Port}/`;
+      link.textContent = `Port 2 control ↗ (${location.hostname}:${info.port2Port})`;
+    };
+    fetch('/api/instance')
+      .then((r) => r.json())
+      .then((info) => {
+        if (info.label) {
+          $('instanceLabel').textContent = info.label;
+          $('instanceLabel').hidden = false;
+          document.title = `${info.label} · ${document.title}`;
+        }
+        if (!info.port2Control) return;
+        box.hidden = false;
+        paint(info);
+        sw.addEventListener('change', () => {
+          const want = sw.checked;
+          sw.disabled = true;
+          fetch(`/api/port2/${want ? 'on' : 'off'}`, { method: 'POST' })
+            .then((r) => r.json().then((j) => (r.ok ? j : Promise.reject(new Error(j.error || r.status)))))
+            .then((j) => paint({ port2Enabled: j.port2Enabled, port2Port: j.port2Port }))
+            .catch((e) => {
+              sw.checked = !want;
+              alert('Port 2: ' + e.message);
+            })
+            .finally(() => (sw.disabled = false));
+        });
+      })
+      .catch(() => {});
+  }
+
+  // ---- Raspberry Pi status + power -----------------------------------------
+  const fmtBytes = (n) => (n >= 2 ** 30 ? (n / 2 ** 30).toFixed(1) + ' GB' : Math.round(n / 2 ** 20) + ' MB');
+  const fmtUp = (s) => {
+    const d = Math.floor(s / 86400);
+    const h = Math.floor((s % 86400) / 3600);
+    const m = Math.floor((s % 3600) / 60);
+    return (d ? d + 'd ' : '') + (d || h ? h + 'h ' : '') + m + 'm';
+  };
+
+  function initSystem() {
+    const info = $('sysInfo');
+    const temp = $('sysTemp');
+    const refresh = () =>
+      fetch('/api/system')
+        .then((r) => r.json())
+        .then((s) => {
+          temp.textContent = s.tempC == null ? '–' : s.tempC.toFixed(1) + ' °C';
+          temp.className = 'pill' + (s.tempC == null ? '' : s.tempC >= 80 ? ' bad' : s.tempC < 70 ? ' ok' : '');
+          const lines = [
+            `${s.hostname}.local`,
+            ...s.ips.map((i) => `${i.address}  (${i.iface})`),
+            `CPU load ${s.load.map((x) => x.toFixed(2)).join(' ')}` +
+              (s.freqMHz ? ` · ${Math.round(s.freqMHz)} MHz` : '') + (s.governor ? ` ${s.governor}` : ''),
+            `RAM ${fmtBytes(s.memTotal - s.memAvail)} / ${fmtBytes(s.memTotal)}`,
+            s.disk ? `Disk ${fmtBytes(s.disk.total - s.disk.free)} / ${fmtBytes(s.disk.total)}` : null,
+            `Up ${fmtUp(s.uptimeS)}`,
+          ];
+          // Low 4 bits = happening now (under-voltage, freq capped, throttled, soft temp limit).
+          if (s.throttled && (s.throttled & 0xf)) lines.push('⚠ power/thermal limit active (0x' + s.throttled.toString(16) + ')');
+          info.textContent = lines.filter(Boolean).join('\n');
+        })
+        .catch(() => {
+          temp.textContent = 'offline';
+          temp.className = 'pill bad';
+        });
+    refresh();
+    setInterval(refresh, 5000);
+
+    const power = (action, label) => {
+      if (!confirm(`${label} the Raspberry Pi now? The outputs will go dark.`)) return;
+      fetch('/api/system/' + action, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ confirm: true }),
+      })
+        .then((r) => r.json().then((j) => (r.ok ? j : Promise.reject(new Error(j.error || r.status)))))
+        .then(() => {
+          info.textContent = action === 'reboot' ? 'Rebooting… this page reconnects when the Pi is back.' : 'Shutting down… wait for the green LED to stop blinking before unplugging.';
+        })
+        .catch((e) => alert(label + ' failed: ' + e.message));
+    };
+    $('sysReboot').addEventListener('click', () => power('reboot', 'Reboot'));
+    $('sysShutdown').addEventListener('click', () => power('shutdown', 'Shut down'));
+  }
+
   addEventListener('resize', renderOverlay);
   loadPreview(true);
   connect();
+  initPort2();
+  initSystem();
 })();

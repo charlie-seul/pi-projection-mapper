@@ -1,7 +1,23 @@
 #!/usr/bin/env bash
 # Launch Chromium fullscreen on the projector output.
-# Usage: scripts/kiosk.sh [url]   (default http://localhost:3000/output.html)
+# Usage: scripts/kiosk.sh [url] [slot]   (default http://localhost:3000/output.html, slot 1)
+# Slot = which output this Chromium drives (1 or 2). It only changes the profile directory and the
+# Wayland app_id (projection-mapper-<slot>), which the compositor uses to put the window on its output
+# (see scripts/labwc-rc.xml). Slot 1 keeps the original profile directory.
 URL="${1:-http://localhost:3000/output.html}"
+SLOT="${2:-1}"
+PROFILE="${HOME}/.config/projection-mapper-chromium"
+[ "$SLOT" != "1" ] && PROFILE="${PROFILE}-${SLOT}"
+
+# Started from systemd (no desktop session env): find the compositor's Wayland socket ourselves.
+: "${XDG_RUNTIME_DIR:=/run/user/$(id -u)}"; export XDG_RUNTIME_DIR
+if [ -z "${WAYLAND_DISPLAY:-}" ]; then
+  for _ in $(seq 1 60); do
+    sock="$(ls "$XDG_RUNTIME_DIR"/wayland-[0-9]* 2>/dev/null | grep -v '\.lock$' | head -n1)"
+    [ -n "$sock" ] && { WAYLAND_DISPLAY="$(basename "$sock")"; export WAYLAND_DISPLAY; break; }
+    sleep 1
+  done
+fi
 BROWSER="$(command -v chromium-browser || command -v chromium || true)"
 [ -z "$BROWSER" ] && { echo "chromium not found (sudo apt install chromium-browser)"; exit 1; }
 
@@ -18,5 +34,6 @@ exec "$BROWSER" "${OZONE[@]}" \
   --password-store=basic \
   --disable-session-crashed-bubble --disable-pinch --overscroll-history-navigation=0 \
   --check-for-update-interval=31536000 \
-  --user-data-dir="${HOME}/.config/projection-mapper-chromium" \
+  --class="projection-mapper-${SLOT}" \
+  --user-data-dir="${PROFILE}" \
   "$URL"

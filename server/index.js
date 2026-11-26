@@ -8,6 +8,8 @@
 const fs = require('fs');
 const path = require('path');
 const http = require('http');
+const os = require('os');
+const { execFile } = require('child_process');
 const express = require('express');
 const multer = require('multer');
 const { WebSocketServer } = require('ws');
@@ -97,6 +99,95 @@ app.delete('/api/media/:name', (req, res) => {
 });
 
 app.get('/api/state', (_req, res) => res.json(state));
+
+// ---- second output (port 2) ----------------------------------------------
+// Each HDMI output is an independent instance of this server (own PORT, DATA_DIR) with its own
+// Chromium kiosk. Instance 1 (PORT2_CONTROL=1) can start/stop instance 2 through systemd; instance 2
+// is only a label. Starting/stopping goes through sudo with a narrow sudoers rule (see
+// scripts/setup-port2.sh), so nothing else can be touched from here.
+const PORT2_CONTROL = process.env.PORT2_CONTROL === '1';
+const PORT2_PORT = Number(process.env.PORT2_PORT || 3001);
+const INSTANCE_LABEL = process.env.INSTANCE_LABEL || '';
+const SYSTEMCTL = '/usr/bin/systemctl';
+const P2_SERVER = 'projection-mapper-2.service';
+const P2_KIOSK = 'projection-mapper-2-kiosk.service';
+
+function port2Active(cb) {
+  execFile(SYSTEMCTL, ['is-active', P2_SERVER], (_err, out) => cb(String(out).trim() === 'active'));
+}
+
+app.get('/api/instance', (_req, res) => {
+  if (!PORT2_CONTROL) return res.json({ label: INSTANCE_LABEL, port2Control: false });
+  port2Active((on) => res.json({ label: INSTANCE_LABEL, port2Control: true, port2Enabled: on, port2Port: PORT2_PORT }));
+});
+
+// POST /api/port2/on | /api/port2/off  (persists across reboots: enable/disable --now)
+app.post('/api/port2/:state', (req, res) => {
+  if (!PORT2_CONTROL) return res.status(404).json({ error: 'port 2 control is not enabled on this instance' });
+  const on = req.params.state === 'on';
+  if (!on && req.params.state !== 'off') return res.status(400).json({ error: 'use /on or /off' });
+  const args = on ? ['enable', '--now', P2_KIOSK] : ['disable', '--now', P2_KIOSK, P2_SERVER];
+  execFile('/usr/bin/sudo', ['-n', SYSTEMCTL, ...args], { timeout: 20000 }, (err, _out, stderr) => {
+    if (err) return res.status(500).json({ error: String(stderr || err.message).trim() });
+    port2Active((active) => res.json({ port2Enabled: active, port2Port: PORT2_PORT }));
+  });
+});
+
+// ---- Raspberry Pi status + power -------------------------------------------
+const readTxt = (f) => { try { return fs.readFileSync(f, 'utf8').trim(); } catch { return null; } };
+const readNum = (f) => { const t = readTxt(f); return t == null || t === '' ? null : Number(t); };
+function memAvailable() {
+  const m = /MemAvailable:\s+(\d+)/.exec(readTxt('/proc/meminfo') || '');
+  return m ? Number(m[1]) * 1024 : os.freemem();
+}
+
+app.get('/api/system', (_req, res) => {
+  const ips = [];
+  for (const [iface, list] of Object.entries(os.networkInterfaces())) {
+    for (const a of list || []) if (a.family === 'IPv4' && !a.internal) ips.push({ iface, address: a.address });
+  }
+  const t = readNum('/sys/class/thermal/thermal_zone0/temp');
+  const f = readNum('/sys/devices/system/cpu/cpu0/cpufreq/scaling_cur_freq');
+  let disk = null;
+  try {
+    const s = fs.statfsSync(ROOT);
+    disk = { total: s.blocks * s.bsize, free: s.bavail * s.bsize };
+  } catch { /* statfs unavailable */ }
+  execFile('vcgencmd', ['get_throttled'], (_err, out) => {
+    const m = /0x([0-9a-f]+)/i.exec(String(out));
+    res.json({
+      hostname: os.hostname(),
+      ips,
+      tempC: t == null ? null : t / 1000,
+      load: os.loadavg(),
+      cpus: os.cpus().length,
+      freqMHz: f == null ? null : f / 1000,
+      governor: readTxt('/sys/devices/system/cpu/cpu0/cpufreq/scaling_governor'),
+      memTotal: os.totalmem(),
+      memAvail: memAvailable(),
+      disk,
+      uptimeS: Math.round(os.uptime()),
+      throttled: m ? parseInt(m[1], 16) : null,
+    });
+  });
+});
+
+// POST /api/system/reboot | /api/system/shutdown  (body: {"confirm":true})
+// Browsers cannot send application/json cross-site without a CORS preflight, which this server never
+// grants, so requiring it plus an explicit confirm stops drive-by requests from other web pages.
+// Anyone on the LAN who can reach this page can still use it (same trust model as the rest of the UI).
+const POWER = { reboot: 'reboot', shutdown: 'poweroff' };
+app.post('/api/system/:action', (req, res) => {
+  const cmd = POWER[req.params.action];
+  if (!cmd) return res.status(400).json({ error: 'use /reboot or /shutdown' });
+  if (!req.is('application/json') || !req.body || req.body.confirm !== true) {
+    return res.status(400).json({ error: 'send JSON {"confirm": true}' });
+  }
+  execFile('/usr/bin/sudo', ['-n', SYSTEMCTL, cmd], { timeout: 20000 }, (err, _out, stderr) => {
+    if (err) return res.status(500).json({ error: String(stderr || err.message).trim() });
+    res.json({ ok: true, action: req.params.action });
+  });
+});
 
 // ---- scenes + trigger endpoints (for HomeSeer, Home Assistant, curl, ...) ----
 // Apply by id or case-insensitive name. GET is allowed so a plain URL works as a trigger.

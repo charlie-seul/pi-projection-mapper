@@ -29,6 +29,7 @@ main { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 12px; pa
 .row { display: flex; gap: 8px; align-items: center; margin: 6px 0; flex-wrap: wrap; }
 .grow { flex: 1; min-width: 80px; }
 .hint { color: var(--muted); font-size: 12px; margin-top: 8px; }
+#sysInfo { white-space: pre; margin: 6px 0 8px; }
 .card { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 10px 12px; margin-bottom: 12px; }
 .hidden { display: none; }
 .muted { color: var(--muted); font-size: 12px; }

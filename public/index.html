@@ -15,6 +15,9 @@
   <button id="pauseAll" title="Pause all windows">⏸ All</button>
   <label class="chk"><input type="checkbox" id="showGrid"> Grid</label>
   <label class="chk"><input type="checkbox" id="blackout"> Blackout</label>
+  <span id="instanceLabel" class="pill" hidden></span>
+  <label class="chk" id="port2Box" hidden title="Start a second, independent output on the second HDMI port"><input type="checkbox" id="port2"> Port 2</label>
+  <a id="port2Link" class="btn" target="_blank" hidden>Port 2 control ↗</a>
   <a href="output.html" target="_blank" class="btn">Open output ↗</a>
 </header>
 
@@ -134,6 +137,18 @@
       </div>
       <div id="upStatus" class="muted"></div>
       <ul id="mediaList"></ul>
+    </div>
+
+    <div class="card" id="sysCard">
+      <div class="row">
+        <h2>Raspberry Pi</h2><div class="spacer"></div>
+        <span id="sysTemp" class="pill" title="CPU temperature">–</span>
+      </div>
+      <div id="sysInfo" class="mono muted">loading…</div>
+      <div class="row">
+        <button id="sysReboot" title="Restart the Raspberry Pi">↻ Reboot</button>
+        <button id="sysShutdown" class="danger" title="Shut the Raspberry Pi down cleanly (safe to unplug afterwards)">⏻ Shutdown</button>
+      </div>
     </div>
   </aside>
 </main>

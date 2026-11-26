@@ -1,0 +1,18 @@
+[Unit]
+Description=Pi Projection Mapper server (output 2, independent state)
+After=network.target
+
+[Service]
+Type=simple
+User=__USER__
+WorkingDirectory=__DIR__
+Environment=PORT=3001
+# Own state (windows, scenes, keystone); the media library is shared with instance 1.
+Environment=DATA_DIR=__DIR__/data2
+Environment=MEDIA_DIR=__DIR__/media
+Environment="INSTANCE_LABEL=Port 2"
+ExecStart=/usr/bin/node server/index.js
+Restart=always
+RestartSec=2
+
+# Not enabled on its own: projection-mapper-2-kiosk.service pulls it in (Requires=).
