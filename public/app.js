@@ -620,10 +620,14 @@
     fetch('/api/instance')
       .then((r) => r.json())
       .then((info) => {
-        if (info.label) {
-          $('instanceLabel').textContent = info.label;
-          $('instanceLabel').hidden = false;
-          document.title = `${info.label} · ${document.title}`;
+        // Instance 1 (the one that controls port 2) has no label of its own: it is Port 1.
+        const label = info.label || (info.port2Control ? 'Port 1' : '');
+        if (label) {
+          const tag = $('instanceLabel');
+          tag.textContent = label;
+          tag.className = 'pill portTag ' + label.toLowerCase().replace(/\s+/g, '');
+          tag.hidden = false;
+          document.title = `${label} · ${document.title}`;
         }
         if (!info.port2Control) return;
         box.hidden = false;

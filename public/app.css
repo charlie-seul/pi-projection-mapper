@@ -12,6 +12,12 @@ h3 { font-size: 12px; text-transform: uppercase; letter-spacing: .08em; color: v
 .pill { padding: 2px 8px; border-radius: 99px; background: #333; font-size: 12px; }
 .pill.ok { background: #1c5a2c; }
 .pill.bad { background: #6a1c1c; }
+/* Class selectors like .chk / .row set display and would otherwise override the hidden attribute. */
+[hidden] { display: none !important; }
+/* Which output this control page drives: PORT 1 (orange) / PORT 2 (blue), next to the title. */
+.portTag { padding: 3px 12px; border-radius: 6px; font-size: 13px; font-weight: 700; letter-spacing: .08em; text-transform: uppercase; color: #fff; background: #444; }
+.portTag.port1 { background: #c2410c; }
+.portTag.port2 { background: #0e7490; }
 button, .btn, select, input { font: inherit; color: var(--fg); background: #261f31; border: 1px solid var(--line); border-radius: 6px; padding: 5px 9px; }
 button, .btn { cursor: pointer; text-decoration: none; }
 button:hover, .btn:hover { border-color: var(--accent); }
