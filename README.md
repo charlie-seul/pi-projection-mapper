@@ -2,6 +2,9 @@
 
 > Derived from [jeffmealiffe/pi-projection-mapper](https://github.com/jeffmealiffe/pi-projection-mapper) (MIT, (c) 2026 Jeff Mealiffe). Added here: second HDMI output (port 2), Raspberry Pi status panel with reboot/shutdown, Pi OS Lite compositor setup (`scripts/setup-port2.sh`).
 
+**Guide en français pour débutants en vidéo : [docs/MODE_EMPLOI.md](docs/MODE_EMPLOI.md)**
+(first steps, aligning with the test patterns, two outputs, sound, troubleshooting).
+
 Play several videos **independently** in specific regions of a projector's output, each with its own
 **4-corner keystone**, source/playlist and playback controls — driven from a web UI on your LAN.
 Built for Halloween rear-projection onto small windows, but works for any multi-surface projection.
