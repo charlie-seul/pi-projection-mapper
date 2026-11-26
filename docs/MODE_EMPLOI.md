@@ -223,6 +223,32 @@ Bon à savoir :
 
 ---
 
+### 10.b Expérimental : deux projecteurs comme une seule grande image (« Span »)
+
+> **Expérimental, pas fini.** Éteint par défaut. Tant qu'il est éteint, il ne fait rien tourner en plus : pas de processus, pas de calcul supplémentaire.
+
+Si tes deux projecteurs sont **identiques** et placés **côte à côte**, tu peux afficher **une seule grande image** répartie sur les deux, avec un **fondu** dans la bande où elles se chevauchent (en anglais *edge blending*).
+
+1. Sur la page PORT 1, ouvre la carte **Span · 2 projectors** (en bas de la colonne de droite).
+2. **Projector width** : la largeur en pixels d'un projecteur (1920 pour du Full HD).
+3. **Overlap** : la largeur de la bande où les deux images se recouvrent (par exemple 200 à 300 pixels). 0 = pas de recouvrement ni de fondu.
+4. Coche **Enable span** puis **Apply**. Les deux écrans redémarrent (quelques secondes de noir).
+
+Le canevas devient plus large (deux projecteurs moins le recouvrement). Tes fenêtres se placent dessus comme d'habitude : une vidéo peut **traverser la jonction**. La page PORT 2 n'est plus utilisée : le deuxième projecteur affiche la moitié droite.
+
+**Pour caler la jonction :** place une fenêtre à cheval sur les deux projecteurs et mets sa **Mire** sur « Grid only ». Pousse les projecteurs physiquement (zoom, déplacement) jusqu'à ce que les lignes se raccordent dans la bande de fondu.
+
+Ce qui est **déjà fait** : le découpage en deux moitiés, le fondu corrigé du gamma (la somme des deux lumières reste constante), la synchronisation des deux lectures (écart d'environ 0,02 seconde en test), le son sur un seul projecteur (celui de gauche).
+
+Ce qui **manque** :
+- le **calage par projecteur** (les 4 coins de chaque projecteur) : pour l'instant, cale mécaniquement ;
+- le **niveau de noir** : un projecteur n'est jamais vraiment noir, la bande de recouvrement peut paraître plus claire sur du noir ;
+- tout est **testé avec des écrans simulés**, pas avec tes deux projecteurs.
+
+**Pour revenir en arrière :** décoche **Enable span** puis **Apply**. Le canevas reprend son ancienne taille et **PORT 2 est éteint** (rallume-le avec la case « Port 2 » si besoin). Tes fenêtres gardent leur position : celles qui étaient à droite du canevas d'origine peuvent sortir de l'écran, utilise alors **↺ Reset window**.
+
+**Coût :** quand il est allumé, c'est la même charge que PORT 2 allumé (deux Chromium). Une vidéo visible sur les deux projecteurs est décodée **deux fois**. Les vidéos qui ne sont que sur un projecteur ne sont jouées que par celui-là.
+
 ## 11. Le son
 
 - Les fenêtres sont **muettes par défaut**. Pour entendre une vidéo, décoche **Mute** dans le panneau de la fenêtre.

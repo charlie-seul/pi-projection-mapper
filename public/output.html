@@ -24,13 +24,17 @@
       linear-gradient(90deg, rgba(255,255,255,.55) 1px, transparent 1px);
     background-size: 120px 120px; }
   #blackout { position: absolute; inset: 0; background: #000; display: none; z-index: 9; }
+  /* Experimental span mode: black strip over this projector's side of the overlap, fading with a gamma curve. */
+  #blend { position: fixed; top: 0; bottom: 0; display: none; pointer-events: none; z-index: 15; }
   #conn { position: fixed; right: 6px; bottom: 6px; font: 12px system-ui; color: #f55; display: none; z-index: 20; }
 </style>
 </head>
 <body>
 <div id="stage"><div id="grid"></div><div id="blackout"></div></div>
+<div id="blend"></div>
 <div id="conn">disconnected</div>
 <script src="homography.js"></script>
+<script src="span.js"></script>
 <script src="output.js"></script>
 </body>
 </html>

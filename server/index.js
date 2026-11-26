@@ -14,8 +14,9 @@ const express = require('express');
 const multer = require('multer');
 const { WebSocketServer } = require('ws');
 const {
-  defaultState, defaultWindow, sanitizeState, sanitizeWindow, captureScene, applyScene, findScene,
+  defaultState, defaultWindow, sanitizeState, sanitizeSpan, sanitizeWindow, captureScene, applyScene, findScene,
 } = require('./state');
+const Span = require('../public/span.js'); // shared with the output page (experimental span mode)
 
 const PORT = Number(process.env.PORT || 3000);
 const ROOT = path.join(__dirname, '..');
@@ -129,6 +130,7 @@ app.post('/api/port2/:state', (req, res) => {
   if (!PORT2_CONTROL) return res.status(404).json({ error: 'port 2 control is not enabled on this instance' });
   const on = req.params.state === 'on';
   if (!on && req.params.state !== 'off') return res.status(400).json({ error: 'use /on or /off' });
+  if (state.span.enabled) return res.status(409).json({ error: 'Port 2 is the right half of the span (experimental); turn span off first' });
   const args = on ? ['enable', '--now', P2_KIOSK] : ['disable', '--now', P2_KIOSK, P2_SERVER];
   execFile('/usr/bin/sudo', ['-n', SYSTEMCTL, ...args], { timeout: 20000 }, (err, _out, stderr) => {
     if (err) return res.status(500).json({ error: String(stderr || err.message).trim() });
@@ -414,6 +416,78 @@ app.post('/api/wifi/connect', hostGuard, async (req, res) => {
     return res.status(500).json({ error: msg });
   } finally {
     wifiBusy = false;
+  }
+});
+
+// ---- EXPERIMENTAL span: one wide canvas across both projectors ------------------------------------------------------
+// Off by default and costs nothing while off. When on, this instance (port 1) drives BOTH outputs: kiosk 1 shows the
+// left part (output.html?view=left), kiosk 2 the right part (?view=right, fetched from this server, not from port 2).
+// scripts/kiosk.sh picks those URLs when DATA_DIR/span exists. Only the systemctl commands already allowed by the
+// sudoers rule are used. Turning span off also turns port 2 off (it shares kiosk 2 and its hardware output).
+const SPAN_FILE = path.join(DATA_DIR, 'span');
+function syncSpanFile() {
+  try {
+    if (state.span.enabled) fs.writeFileSync(SPAN_FILE, JSON.stringify({ panelW: state.span.panelW, overlap: state.span.overlap }) + '\n');
+    else fs.rmSync(SPAN_FILE, { force: true });
+  } catch (e) {
+    console.error('span file:', e.message);
+  }
+}
+if (PORT2_CONTROL) syncSpanFile();
+
+const sudoSystemctl = (args) => execFileP('/usr/bin/sudo', ['-n', SYSTEMCTL, ...args], { timeout: 30000 });
+const unitActive = (unit) => new Promise((r) => execFile(SYSTEMCTL, ['is-active', unit], (_e, out) => r(String(out).trim() === 'active')));
+
+app.get('/api/span', (_req, res) => res.json({ available: PORT2_CONTROL, span: state.span, canvas: state.canvas }));
+
+let spanBusy = false;
+// POST /api/span {"enabled": true, "panelW": 1920, "overlap": 0, "confirm": true}
+app.post('/api/span', hostGuard, async (req, res) => {
+  if (!PORT2_CONTROL) return res.status(404).json({ error: 'span is controlled from port 1' });
+  const b = req.body || {};
+  if (!req.is('application/json') || b.confirm !== true || typeof b.enabled !== 'boolean') {
+    return res.status(400).json({ error: 'send JSON {"enabled": true|false, "confirm": true}' });
+  }
+  const panelW = b.panelW === undefined ? state.span.panelW : Number(b.panelW);
+  const overlap = b.overlap === undefined ? state.span.overlap : Number(b.overlap);
+  if (!Number.isInteger(panelW) || panelW < 640 || panelW > 4096) return res.status(400).json({ error: 'panelW must be a whole number between 640 and 4096' });
+  if (!Number.isInteger(overlap) || overlap < 0 || overlap > panelW / 2) return res.status(400).json({ error: 'overlap must be between 0 and half of panelW' });
+  if (spanBusy) return res.status(409).json({ error: 'a span change is already in progress' });
+  spanBusy = true;
+  const before = { span: state.span, canvas: state.canvas };
+  const was = state.span.enabled;
+  try {
+    if (b.enabled) {
+      state.canvas = { w: Span.canvasWidth(panelW, overlap), h: state.canvas.h };
+      state.span = sanitizeSpan({ enabled: true, panelW, overlap, prevCanvas: was ? state.span.prevCanvas : before.canvas });
+    } else {
+      state.canvas = state.span.prevCanvas ? { ...state.span.prevCanvas } : { w: 1920, h: state.canvas.h };
+      state.span = sanitizeSpan({ ...state.span, enabled: false, prevCanvas: null });
+    }
+    syncSpanFile();
+    saveSoon();
+    broadcast({ type: 'global', global: globalOf(state) });
+    if (b.enabled !== was) {
+      // Switching on/off changes which page each kiosk loads, so (re)start them.
+      if (b.enabled) {
+        const k2 = await unitActive(P2_KIOSK);
+        await sudoSystemctl(['enable', '--now', P2_KIOSK]);
+        if (k2) await sudoSystemctl(['restart', P2_KIOSK]);
+      } else {
+        await sudoSystemctl(['disable', '--now', P2_KIOSK, P2_SERVER]);
+      }
+      if (await unitActive(KIOSK_UNIT || 'projection-mapper-kiosk.service')) await sudoSystemctl(['restart', 'projection-mapper-kiosk.service']);
+    }
+    res.json({ ok: true, span: state.span, canvas: state.canvas });
+  } catch (e) {
+    state.span = before.span;
+    state.canvas = before.canvas;
+    syncSpanFile();
+    saveSoon();
+    broadcast({ type: 'global', global: globalOf(state) });
+    res.status(500).json({ error: 'could not switch span: ' + errText(e) });
+  } finally {
+    spanBusy = false;
   }
 });
 

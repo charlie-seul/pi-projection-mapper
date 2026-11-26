@@ -126,8 +126,24 @@ function defaultState() {
     canvas: { w: 1920, h: 1080 },
     blackout: false,
     showGrid: false,
+    // EXPERIMENTAL "span": one wide canvas shared by both projectors (see docs). Off by default, costs nothing when off.
+    // panelW = pixel width of one projector; overlap = width of the blended strip; prevCanvas = canvas to restore.
+    span: { enabled: false, panelW: 1920, overlap: 0, prevCanvas: null },
     windows: [],
     scenes: [],
+  };
+}
+
+function sanitizeSpan(sp) {
+  const d = defaultState().span;
+  sp = sp || {};
+  const panelW = Math.round(num(sp.panelW, d.panelW, 640, 4096));
+  const pc = sp.prevCanvas;
+  return {
+    enabled: sp.enabled === true,
+    panelW,
+    overlap: Math.round(num(sp.overlap, 0, 0, Math.floor(panelW / 2))),
+    prevCanvas: pc && typeof pc === 'object' ? { w: num(pc.w, 1920, 320, 8192), h: num(pc.h, 1080, 240, 8192) } : null,
   };
 }
 
@@ -138,12 +154,13 @@ function sanitizeState(s) {
     canvas: { w: num(c.w, d.canvas.w, 320, 8192), h: num(c.h, d.canvas.h, 240, 8192) },
     blackout: !!s.blackout,
     showGrid: !!s.showGrid,
+    span: sanitizeSpan(s.span),
     windows: (Array.isArray(s.windows) ? s.windows : []).map(sanitizeWindow),
     scenes: (Array.isArray(s.scenes) ? s.scenes : []).map(sanitizeScene).slice(0, 100),
   };
 }
 
 module.exports = {
-  defaultState, defaultWindow, sanitizeState, sanitizeWindow, rectQuad,
+  defaultState, defaultWindow, sanitizeState, sanitizeSpan, sanitizeWindow, rectQuad,
   sanitizeScene, captureScene, applyScene, findScene,
 };

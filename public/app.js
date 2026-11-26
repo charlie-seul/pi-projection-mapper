@@ -1023,6 +1023,46 @@
     });
   }
 
+  // EXPERIMENTAL span: both outputs show halves of one wide canvas (port 1 only). The server does the work.
+  function initSpan() {
+    const note = $('spanNote');
+    fetch('/api/span')
+      .then((r) => r.json())
+      .then((a) => {
+        if (!a.available) return;
+        $('spanCard').hidden = false;
+        $('spanOn').checked = a.span.enabled;
+        $('spanPanel').value = a.span.panelW;
+        $('spanOverlap').value = a.span.overlap;
+        if (a.span.enabled) {
+          $('port2').disabled = true; // Port 2 is the right half while span is on
+          note.textContent = `Span is on: canvas ${a.canvas.w}×${a.canvas.h}.`;
+        }
+      })
+      .catch(() => {});
+    $('spanApply').addEventListener('click', () => {
+      const enabled = $('spanOn').checked;
+      const msg = enabled
+        ? 'Turn span on (or apply the new sizes)? Both displays restart, and the canvas becomes two projectors wide.'
+        : 'Turn span off? Both displays restart, the canvas goes back to its old size and Port 2 is turned off.';
+      if (!confirm(msg)) return;
+      $('spanApply').disabled = true;
+      note.textContent = 'Applying… (the displays restart, a few seconds of black)';
+      fetch('/api/span', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ enabled, panelW: +$('spanPanel').value, overlap: +$('spanOverlap').value, confirm: true }),
+      })
+        .then((r) => r.json().then((j) => (r.ok ? j : Promise.reject(new Error(j.error || r.status)))))
+        .then((j) => {
+          $('port2').disabled = j.span.enabled;
+          note.textContent = j.span.enabled ? `Span is on: canvas ${j.canvas.w}×${j.canvas.h}.` : 'Span is off.';
+        })
+        .catch((e) => (note.textContent = 'Could not apply: ' + e.message))
+        .finally(() => ($('spanApply').disabled = false));
+    });
+  }
+
   addEventListener('resize', renderOverlay);
   loadPreview(true);
   connect();
@@ -1030,4 +1070,5 @@
   initSystem();
   initAudio();
   initWifi();
+  initSpan();
 })();

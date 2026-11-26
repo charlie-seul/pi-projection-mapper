@@ -189,6 +189,22 @@
         <button id="sysShutdown" class="danger" title="Shut the Raspberry Pi down cleanly (safe to unplug afterwards)">⏻ Shutdown</button>
       </div>
     </div>
+
+    <details class="card" id="spanCard" hidden>
+      <summary><strong>Span · 2 projectors</strong> <span class="pill">experimental</span></summary>
+      <p class="muted">One wide canvas shown by both outputs side by side, with an optional blended overlap. Not finished: no
+        per-projector keystone yet, and the right output follows the left one's clock only approximately. Off by default;
+        it uses nothing while off. Turning it on restarts both displays; turning it off also turns Port 2 off.</p>
+      <div class="row">
+        <label class="chk"><input type="checkbox" id="spanOn"> Enable span</label>
+      </div>
+      <div class="row">
+        <label>Projector width <input type="number" id="spanPanel" min="640" max="4096" class="num"> px</label>
+        <label>Overlap <input type="number" id="spanOverlap" min="0" class="num"> px</label>
+        <button id="spanApply">Apply</button>
+      </div>
+      <div id="spanNote" class="muted"></div>
+    </details>
   </aside>
 </main>
 <script src="homography.js"></script>

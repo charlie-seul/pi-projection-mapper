@@ -19,18 +19,112 @@
     return /^https?:\/\//i.test(item) ? item : '/media/' + encodeURIComponent(item);
   }
 
+  // ---- EXPERIMENTAL span mode ------------------------------------------------------------------------------------
+  // With ?view=left|right and span enabled in the state, this page shows only its half of one wide canvas (the two
+  // projectors side by side, optionally blended where they overlap). With span off, none of this runs: no timer, no
+  // extra work. Videos outside this half are paused; a video visible on both halves is played on both, the right
+  // one following the left one's clock (and muted).
+  const viewParam = params.get('view');
+  const view = viewParam === 'left' || viewParam === 'right' ? viewParam : null;
+  const blendEl = document.getElementById('blend');
+  const spanOn = () => !!(view && !isPreview && global.span && global.span.enabled);
+  const visibility = (w) => Span.visibleOn(w.quad, global.canvas.w, global.span.panelW); // { left, right }
+  const isCulled = (w) => spanOn() && !visibility(w)[view];
+  const isFollower = (w) => {
+    if (!spanOn() || view !== 'right') return false;
+    const v = visibility(w);
+    return v.left && v.right;
+  };
+  // Which output tells the control page about a window's playback: the left one, except for right-only windows.
+  const reports = (w) => {
+    if (!spanOn()) return true;
+    const v = visibility(w);
+    return view === 'left' ? v.left || !v.right : v.right && !v.left;
+  };
+  const spanScale = () => Math.min(innerWidth / global.span.panelW, innerHeight / global.canvas.h);
+
+  function updateBlend() {
+    const ov = spanOn() ? global.span.overlap : 0;
+    if (!ov) {
+      blendEl.style.display = 'none';
+      return;
+    }
+    const s = spanScale();
+    blendEl.style.display = 'block';
+    blendEl.style.width = ov * s + 'px';
+    blendEl.style.left = (view === 'left' ? (global.span.panelW - ov) * s : 0) + 'px';
+    blendEl.style.background = Span.overlayGradient(view);
+  }
+
+  const leads = new Map(); // follower only: window id -> { idx, time, paused, at } last heard from the left output
+  let followTimer = null;
+  function onStatus(msg) {
+    if (!(spanOn() && view === 'right')) return;
+    const now = performance.now();
+    for (const s of msg.status || []) if (wins.has(s.id)) leads.set(s.id, { idx: s.idx, time: s.time, paused: s.paused, at: now });
+  }
+  function followTick() {
+    const now = performance.now();
+    for (const [id, rec] of wins) {
+      if (!rec.follower || rec.culled) continue;
+      const lead = leads.get(id);
+      if (!lead || now - lead.at > 3000) continue; // no fresh leader: play freely
+      if (rec.idx !== lead.idx) {
+        if (rec.w.playlist[lead.idx] !== undefined) {
+          rec.idx = lead.idx;
+          loadCurrent(rec);
+        }
+        continue;
+      }
+      const v = rec.video;
+      if (v.readyState < 2) continue;
+      const expected = lead.time + (lead.paused ? 0 : ((now - lead.at) / 1000) * rec.w.rate);
+      if (v.duration && expected > v.duration) continue; // the leader just looped: wait for its next report
+      const c = Span.correction(expected - v.currentTime, rec.w.rate);
+      if (c.seek) v.currentTime = expected;
+      else if (v.playbackRate !== c.rate) v.playbackRate = c.rate;
+    }
+  }
+  function syncFollowTimer() {
+    const want = spanOn() && view === 'right';
+    if (want && !followTimer) followTimer = setInterval(followTick, 250);
+    if (!want && followTimer) {
+      clearInterval(followTimer);
+      followTimer = null;
+      leads.clear();
+    }
+  }
+
   function fitStage() {
     stage.style.width = global.canvas.w + 'px';
     stage.style.height = global.canvas.h + 'px';
+    if (spanOn()) {
+      const s = spanScale();
+      const from = Span.viewRange(view, global.canvas.w, global.span.panelW)[0];
+      stage.style.transform = `translate(${-from * s}px, ${(innerHeight - global.canvas.h * s) / 2}px) scale(${s})`;
+      return;
+    }
     const s = Math.min(innerWidth / global.canvas.w, innerHeight / global.canvas.h);
     stage.style.transform = `translate(${(innerWidth - global.canvas.w * s) / 2}px, ${(innerHeight - global.canvas.h * s) / 2}px) scale(${s})`;
   }
-  addEventListener('resize', fitStage);
+  addEventListener('resize', () => {
+    fitStage();
+    updateBlend();
+  });
 
+  let spanKey = '';
   function applyGlobal() {
     fitStage();
+    updateBlend();
     gridEl.style.display = global.showGrid ? 'block' : 'none';
     blackEl.style.display = global.blackout ? 'block' : 'none';
+    // Span switched on/off or resized: re-evaluate which windows this page shows and plays.
+    const key = spanOn() ? JSON.stringify([view, global.span.panelW, global.span.overlap, global.canvas.w]) : '';
+    if (key !== spanKey) {
+      spanKey = key;
+      for (const rec of wins.values()) applyWindow(rec.w);
+      syncFollowTimer();
+    }
   }
 
   function makeWin(w) {
@@ -56,7 +150,7 @@
     video.addEventListener('error', () => {
       rec.lastError = 'cannot play ' + (video.currentSrc || '');
       // Skip a broken item when there is something else to play.
-      if (rec.w.playlist.length > 1) setTimeout(() => advance(rec, 1), 1000);
+      if (rec.w.playlist.length > 1 && !rec.follower) setTimeout(() => advance(rec, 1), 1000);
     });
     video.addEventListener('playing', () => (rec.lastError = null));
     wins.set(w.id, rec);
@@ -94,6 +188,7 @@
   }
 
   function onEnded(rec) {
+    if (rec.follower) return; // span: the left output decides, we follow its clip index
     const { loopMode, playlist } = rec.w;
     if (loopMode === 'none') {
       if (rec.idx < playlist.length - 1) advance(rec, 1);
@@ -107,10 +202,10 @@
     const w = rec.w;
     const v = rec.video;
     v.loop = w.loopMode === 'one' || (w.loopMode === 'all' && w.playlist.length <= 1);
-    v.muted = isPreview || w.muted;
+    v.muted = isPreview || w.muted || !!rec.follower; // the follower stays silent: one sound, from the left
     v.volume = w.volume;
     v.playbackRate = w.rate;
-    if (w.playing && w.enabled) {
+    if (w.playing && w.enabled && !rec.culled) {
       const p = v.play();
       if (p) p.catch(() => {});
     } else {
@@ -206,8 +301,10 @@
   function applyWindow(w) {
     const rec = wins.get(w.id) || makeWin(w);
     rec.w = w;
+    rec.culled = isCulled(w); // span mode: not on this projector's half
+    rec.follower = isFollower(w); // span mode: right projector copying the left one's clock
     const el = rec.el;
-    el.style.display = w.enabled ? 'block' : 'none';
+    el.style.display = w.enabled && !rec.culled ? 'block' : 'none';
     el.style.width = w.size.w + 'px';
     el.style.height = w.size.h + 'px';
     el.style.transform = Homography.matrix3d(w.size.w, w.size.h, w.quad);
@@ -321,6 +418,9 @@
         case 'cmd':
           runCmd(msg);
           break;
+        case 'status':
+          onStatus(msg); // span only: the right output follows the left one
+          break;
       }
     };
   }
@@ -331,6 +431,7 @@
       if (!ws || ws.readyState !== 1) return;
       const status = [];
       for (const [id, rec] of wins) {
+        if (!reports(rec.w)) continue; // span: the other output reports this window
         const v = rec.video;
         const q = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : null;
         status.push({

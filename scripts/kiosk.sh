@@ -6,6 +6,15 @@
 # (see scripts/labwc-rc.xml). Slot 1 keeps the original profile directory.
 URL="${1:-http://localhost:3000/output.html}"
 SLOT="${2:-1}"
+# EXPERIMENTAL span mode: when data/span exists (written by the server while span is on), both outputs load their
+# half of the wide canvas from the port-1 server instead of their own page.
+APPDIR="$(cd "$(dirname "$0")/.." && pwd)"
+if [ -f "$APPDIR/data/span" ]; then
+  case "$SLOT" in
+    1) URL="http://localhost:3000/output.html?view=left" ;;
+    2) URL="http://localhost:3000/output.html?view=right" ;;
+  esac
+fi
 PROFILE="${HOME}/.config/projection-mapper-chromium"
 [ "$SLOT" != "1" ] && PROFILE="${PROFILE}-${SLOT}"
 
@@ -24,7 +33,6 @@ BROWSER="$(command -v chromium-browser || command -v chromium || true)"
 # Audio: optional per-display output chosen in the control UI (data/audio-sink for slot 1, data<slot>/audio-sink
 # otherwise). Chromium follows PULSE_SINK; if the device is not there (e.g. HDMI display not connected yet)
 # wait a little, then fall back to the system default rather than starting silent.
-APPDIR="$(cd "$(dirname "$0")/.." && pwd)"
 SINKFILE="$APPDIR/data$([ "$SLOT" = "1" ] || echo "$SLOT")/audio-sink"
 if [ -s "$SINKFILE" ] && command -v pactl >/dev/null 2>&1; then
   want="$(head -n1 "$SINKFILE")"
@@ -36,7 +44,8 @@ if [ -s "$SINKFILE" ] && command -v pactl >/dev/null 2>&1; then
 fi
 
 # Wait for the server so we don't start on an error page.
-for _ in $(seq 1 60); do curl -fs "${URL%/output.html}/api/state" >/dev/null && break; sleep 1; done
+BASE="${URL%%\?*}"
+for _ in $(seq 1 60); do curl -fs "${BASE%/output.html}/api/state" >/dev/null && break; sleep 1; done
 
 # Pi OS Bookworm/Trixie run labwc (Wayland); Chromium otherwise tries X11 and exits.
 OZONE=()
