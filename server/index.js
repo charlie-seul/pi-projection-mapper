@@ -15,6 +15,7 @@ const multer = require('multer');
 const { WebSocketServer } = require('ws');
 const {
   defaultState, defaultWindow, sanitizeState, sanitizeSpan, sanitizePlayer, sanitizeWindow, captureScene, applyScene, findScene,
+  IMAGE_EXT, MEDIA_EXT,
 } = require('./state');
 const Span = require('../public/span.js'); // shared with the output page (experimental span mode)
 
@@ -23,7 +24,6 @@ const ROOT = path.join(__dirname, '..');
 const DATA_DIR = path.resolve(process.env.DATA_DIR || path.join(ROOT, 'data'));
 const MEDIA_DIR = path.resolve(process.env.MEDIA_DIR || path.join(ROOT, 'media'));
 const STATE_FILE = path.join(DATA_DIR, 'state.json');
-const MEDIA_EXT = /\.(mp4|m4v|webm|mov|mkv|ogv|ogg)$/i;
 
 fs.mkdirSync(DATA_DIR, { recursive: true });
 fs.mkdirSync(MEDIA_DIR, { recursive: true });
@@ -85,11 +85,35 @@ const upload = multer({
 
 app.get('/api/media', (_req, res) => res.json(listMedia()));
 
+// A phone photo is 12 megapixels: too heavy for a Pi to show and warp. Photos bigger than ~2200 px are scaled down once,
+// at upload, to 1920 px on the long side (animated GIFs are left alone). If ffmpeg is missing or fails, the original stays.
+const IMAGE_MAX = 1920;
+const IMAGE_SHRINK_ABOVE = 2200;
+function shrinkImage(file, cb) {
+  if (!IMAGE_EXT.test(file) || /\.gif$/i.test(file)) return cb();
+  execFile('ffprobe', ['-v', 'error', '-select_streams', 'v:0', '-show_entries', 'stream=width,height', '-of', 'csv=p=0', file], { timeout: 20000 }, (e1, out) => {
+    const [w, h] = String(out || '').trim().split(',').map(Number);
+    if (e1 || !(w > 0 && h > 0) || Math.max(w, h) <= IMAGE_SHRINK_ABOVE) return cb();
+    const tmp = file + '.tmp' + path.extname(file);
+    const quality = /\.jpe?g$/i.test(file) ? ['-q:v', '3'] : [];
+    const scale = `scale=w='min(${IMAGE_MAX},iw)':h='min(${IMAGE_MAX},ih)':force_original_aspect_ratio=decrease`;
+    execFile('ffmpeg', ['-nostdin', '-y', '-loglevel', 'error', '-i', file, '-vf', scale, '-frames:v', '1', ...quality, tmp], { timeout: 60000 }, (e2) => {
+      if (e2) return fs.rm(tmp, { force: true }, () => cb());
+      fs.rename(tmp, file, () => cb());
+    });
+  });
+}
+
 app.post('/api/media', (req, res) => {
   upload.array('files')(req, res, (err) => {
     if (err) return res.status(400).json({ error: err.message });
-    broadcast({ type: 'media', media: listMedia() });
-    res.json(listMedia());
+    const files = (req.files || []).map((f) => f.path);
+    const next = () => {
+      if (files.length) return shrinkImage(files.shift(), next);
+      broadcast({ type: 'media', media: listMedia() });
+      res.json(listMedia());
+    };
+    next();
   });
 });
 

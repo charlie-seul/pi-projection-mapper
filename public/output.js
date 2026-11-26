@@ -90,6 +90,7 @@
         }
         continue;
       }
+      if (rec.isImage) continue; // photos only follow the clip index; nothing to keep in step
       const v = rec.video;
       if (v.readyState < 2) continue;
       const expected = lead.time + (lead.paused ? 0 : ((now - lead.at) / 1000) * rec.w.rate);
@@ -161,11 +162,12 @@
   function playerWindow(p) {
     return {
       id: 'player', enabled: true, rate: 1, playlist: p.playlist, loopMode: p.loopMode, shuffle: p.shuffle,
-      playing: p.playing, muted: p.muted, volume: p.volume, fit: p.fit,
+      playing: p.playing, muted: p.muted, volume: p.volume, fit: p.fit, imageSecs: p.imageSecs,
     };
   }
   function destroyPlayer() {
     if (!prec) return;
+    clearImageTimer(prec);
     prec.video.pause();
     prec.video.removeAttribute('src');
     prec.video.load();
@@ -184,7 +186,7 @@
       document.body.insertBefore(el, document.getElementById('conn'));
     }
     prec.w = w;
-    prec.video.style.objectFit = w.fit;
+    styleMedia(prec, w);
     const key = w.playlist.join('\n');
     if (key !== prec.listKey) {
       prec.listKey = key;
@@ -213,7 +215,10 @@
     outline.appendChild(label);
     el.appendChild(outline);
     stage.insertBefore(el, gridEl);
-    const rec = { w, el, video, outline, label, mire, mireKey: '', idx: 0, listKey: null, lastError: null };
+    const rec = {
+      w, el, video, outline, label, mire, mireKey: '', idx: 0, listKey: null, lastError: null,
+      isImage: false, img: null, imgTimer: null, imgLeft: 0, imgT0: 0, imgMs: 0, // photos: see imageSync()
+    };
     video.addEventListener('ended', () => onEnded(rec));
     video.addEventListener('error', () => {
       rec.lastError = 'cannot play ' + (video.currentSrc || '');
@@ -229,9 +234,99 @@
     return rec.w.playlist[rec.idx] || null;
   }
 
+  // ---- photos --------------------------------------------------------------------------------------------
+  // A playlist item that is an image is shown in an <img> for `imageSecs` seconds, then the playlist moves on exactly
+  // as if a video had ended. The timer runs only while the window plays; pausing keeps the time left.
+  const IMAGE_RE = /\.(jpe?g|png|webp|gif|avif)$/i;
+  const isImageItem = (item) => !!item && IMAGE_RE.test(String(item).split(/[?#]/)[0]);
+  const secsOf = (w) => Math.max(1, Number(w.imageSecs) || 5);
+
+  function ensureImg(rec) {
+    if (rec.img) return rec.img;
+    const img = document.createElement('img');
+    img.alt = '';
+    img.draggable = false;
+    img.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;display:none;background:#000';
+    rec.el.insertBefore(img, rec.video.nextSibling);
+    img.addEventListener('error', () => {
+      rec.lastError = 'cannot show ' + (img.currentSrc || '');
+      if (rec.w.playlist.length > 1 && !rec.follower) setTimeout(() => advance(rec, 1), 1000);
+    });
+    img.addEventListener('load', () => (rec.lastError = null));
+    rec.img = img;
+    return img;
+  }
+
+  // fit, brightness and flips apply to the video and to the photo alike
+  function styleMedia(rec, w) {
+    for (const el of [rec.video, rec.img]) {
+      if (!el) continue;
+      el.style.objectFit = w.fit;
+      el.style.filter = (w.brightness ?? 1) === 1 ? '' : `brightness(${w.brightness})`;
+      el.style.transform = `scale(${w.flipH ? -1 : 1}, ${w.flipV ? -1 : 1})`;
+    }
+  }
+
+  function clearImageTimer(rec) {
+    if (rec.imgTimer) clearTimeout(rec.imgTimer);
+    rec.imgTimer = null;
+  }
+
+  // Start or stop the photo's countdown to match the window state.
+  function imageSync(rec) {
+    const w = rec.w;
+    const active = w.playing && w.enabled && !rec.culled && !rec.follower;
+    if (!active) {
+      if (rec.imgTimer) rec.imgLeft = Math.max(0, rec.imgLeft - (performance.now() - rec.imgT0)); // keep what is left
+      clearImageTimer(rec);
+      return;
+    }
+    if (rec.imgTimer) return;
+    rec.imgT0 = performance.now();
+    rec.imgTimer = setTimeout(() => {
+      rec.imgTimer = null;
+      imageEnded(rec);
+    }, rec.imgLeft);
+  }
+
+  function imageEnded(rec) {
+    const { loopMode, playlist } = rec.w;
+    rec.imgLeft = secsOf(rec.w) * 1000;
+    if (loopMode === 'one' || (loopMode === 'all' && playlist.length <= 1)) return imageSync(rec); // same photo again
+    onEnded(rec); // next item, or stay on the last one for "play once"
+  }
+
+  // Seconds of the photo shown so far, its length, and whether the countdown is stopped (for the status feed).
+  function imageStatus(rec) {
+    const total = secsOf(rec.w);
+    const left = rec.imgTimer ? rec.imgLeft - (performance.now() - rec.imgT0) : rec.imgLeft;
+    return { time: Math.max(0, total - left / 1000), duration: total, paused: !rec.imgTimer };
+  }
+
   function loadCurrent(rec) {
     const item = currentItem(rec);
     const v = rec.video;
+    clearImageTimer(rec);
+    rec.isImage = isImageItem(item);
+    if (rec.isImage) {
+      v.pause();
+      v.removeAttribute('src');
+      v.load();
+      v.style.display = 'none';
+      const img = ensureImg(rec);
+      img.style.display = 'block';
+      img.src = srcUrl(item);
+      styleMedia(rec, rec.w);
+      rec.imgMs = secsOf(rec.w) * 1000;
+      rec.imgLeft = rec.imgMs;
+      applyPlayback(rec);
+      return;
+    }
+    if (rec.img) {
+      rec.img.style.display = 'none';
+      rec.img.removeAttribute('src');
+    }
+    v.style.display = '';
     if (!item) {
       v.removeAttribute('src');
       v.load();
@@ -273,6 +368,16 @@
     v.muted = isPreview || w.muted || !!rec.follower; // the follower stays silent: one sound, from the left
     v.volume = w.volume;
     v.playbackRate = w.rate;
+    if (rec.isImage) {
+      // a new duration takes effect at once, counting from now
+      if (rec.imgMs !== secsOf(w) * 1000) {
+        rec.imgMs = secsOf(w) * 1000;
+        rec.imgLeft = rec.imgMs;
+        clearImageTimer(rec);
+      }
+      imageSync(rec);
+      return;
+    }
     if (w.playing && w.enabled && !rec.culled) {
       const p = v.play();
       if (p) p.catch(() => {});
@@ -377,9 +482,7 @@
     el.style.height = w.size.h + 'px';
     el.style.transform = Homography.matrix3d(w.size.w, w.size.h, w.quad);
     el.style.opacity = w.opacity;
-    rec.video.style.objectFit = w.fit;
-    rec.video.style.filter = w.brightness === 1 ? '' : `brightness(${w.brightness})`;
-    rec.video.style.transform = `scale(${w.flipH ? -1 : 1}, ${w.flipV ? -1 : 1})`;
+    styleMedia(rec, w);
     rec.outline.style.display = w.showOutline ? 'block' : 'none';
     rec.label.textContent = w.name;
     renderMire(rec);
@@ -398,6 +501,7 @@
     const ids = new Set(list.map((w) => w.id));
     for (const [id, rec] of wins) {
       if (!ids.has(id)) {
+        clearImageTimer(rec);
         rec.video.pause();
         rec.el.remove();
         wins.delete(id);
@@ -409,6 +513,12 @@
     });
   }
 
+  function restartImage(rec) {
+    clearImageTimer(rec);
+    rec.imgLeft = secsOf(rec.w) * 1000;
+    imageSync(rec);
+  }
+
   function runCmd(msg) {
     const rec = msg.id === 'player' ? prec : wins.get(msg.id);
     if (!rec) return;
@@ -417,16 +527,22 @@
         if (rec.idx !== 0) {
           rec.idx = 0;
           loadCurrent(rec);
+        } else if (rec.isImage) {
+          restartImage(rec);
         } else {
           rec.video.currentTime = 0;
         }
         break;
       case 'restart':
+        if (rec.isImage) {
+          restartImage(rec);
+          break;
+        }
         rec.video.currentTime = 0;
         if (rec.w.playing) rec.video.play().catch(() => {});
         break;
       case 'seek':
-        rec.video.currentTime = Math.max(0, Number(msg.value) || 0);
+        if (!rec.isImage) rec.video.currentTime = Math.max(0, Number(msg.value) || 0); // a photo has nothing to seek
         break;
       case 'next':
         advance(rec, 1);
@@ -502,20 +618,26 @@
         if (!reports(rec.w)) continue; // span: the other output reports this window
         const v = rec.video;
         const q = v.getVideoPlaybackQuality ? v.getVideoPlaybackQuality() : null;
+        const ph = rec.isImage ? imageStatus(rec) : null; // a photo reports its own countdown
         status.push({
           id,
           idx: rec.idx,
-          time: v.currentTime || 0,
-          duration: isFinite(v.duration) ? v.duration : 0,
-          paused: v.paused,
-          frames: q ? q.totalVideoFrames : 0,
-          dropped: q ? q.droppedVideoFrames : 0,
+          time: ph ? ph.time : v.currentTime || 0,
+          duration: ph ? ph.duration : isFinite(v.duration) ? v.duration : 0,
+          paused: ph ? ph.paused : v.paused,
+          frames: q && !ph ? q.totalVideoFrames : 0,
+          dropped: q && !ph ? q.droppedVideoFrames : 0,
           error: rec.lastError,
         });
       }
       if (prec) {
         const v = prec.video;
-        status.push({ id: 'player', idx: prec.idx, time: v.currentTime || 0, duration: isFinite(v.duration) ? v.duration : 0, paused: v.paused, frames: 0, dropped: 0, error: prec.lastError });
+        const ph = prec.isImage ? imageStatus(prec) : null;
+        status.push({
+          id: 'player', idx: prec.idx, time: ph ? ph.time : v.currentTime || 0,
+          duration: ph ? ph.duration : isFinite(v.duration) ? v.duration : 0, paused: ph ? ph.paused : v.paused,
+          frames: 0, dropped: 0, error: prec.lastError,
+        });
       }
       ws.send(JSON.stringify({ type: 'status', status }));
     }, 500);

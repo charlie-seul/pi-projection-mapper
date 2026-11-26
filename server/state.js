@@ -2,6 +2,12 @@
 // State model + validation. Quad corners are in canvas pixels, ordered
 // top-left, top-right, bottom-right, bottom-left of the video rectangle.
 
+// Media the library accepts. A photo has no end, so each one stays on screen for the window's / player's `imageSecs`.
+const VIDEO_EXT = /\.(mp4|m4v|webm|mov|mkv|ogv|ogg)$/i;
+const IMAGE_EXT = /\.(jpe?g|png|webp|gif|avif)$/i;
+const MEDIA_EXT = /\.(mp4|m4v|webm|mov|mkv|ogv|ogg|jpe?g|png|webp|gif|avif)$/i;
+const IMAGE_SECS = 5;
+
 const FITS = ['cover', 'contain', 'fill'];
 const LOOP_MODES = ['all', 'one', 'none'];
 // Test pattern drawn inside a window to align it (never part of a scene; reset to 'off' when the server starts).
@@ -31,6 +37,7 @@ function defaultWindow(n = 1) {
     muted: true,
     volume: 1,
     rate: 1,
+    imageSecs: IMAGE_SECS, // seconds each photo of the playlist stays up
     fit: 'cover',
     opacity: 1,
     brightness: 1,
@@ -64,6 +71,7 @@ function sanitizeWindow(w) {
     muted: w.muted !== false,
     volume: num(w.volume, 1, 0, 1),
     rate: num(w.rate, 1, 0.1, 4),
+    imageSecs: num(w.imageSecs, IMAGE_SECS, 1, 3600),
     fit: FITS.includes(w.fit) ? w.fit : d.fit,
     opacity: num(w.opacity, 1, 0, 1),
     brightness: num(w.brightness, 1, 0, 2),
@@ -80,7 +88,7 @@ function sanitizeWindow(w) {
 // size/quad/name stay put so switching scenes never disturbs alignment).
 
 const SCENE_KEYS = [
-  'enabled', 'playlist', 'loopMode', 'shuffle', 'playing', 'muted', 'volume', 'rate',
+  'enabled', 'playlist', 'loopMode', 'shuffle', 'playing', 'muted', 'volume', 'rate', 'imageSecs',
   'fit', 'opacity', 'brightness', 'flipH', 'flipV',
 ];
 
@@ -123,7 +131,7 @@ function findScene(state, key) {
 
 // Simple player: one fullscreen video list on this output, no mapping. While enabled the windows are paused and hidden.
 function defaultPlayer() {
-  return { enabled: false, playlist: [], loopMode: 'all', shuffle: false, playing: true, muted: false, volume: 1, fit: 'contain' };
+  return { enabled: false, playlist: [], loopMode: 'all', shuffle: false, playing: true, muted: false, volume: 1, fit: 'contain', imageSecs: IMAGE_SECS };
 }
 
 function sanitizePlayer(p) {
@@ -138,6 +146,7 @@ function sanitizePlayer(p) {
     muted: !!p.muted,
     volume: num(p.volume, 1, 0, 1),
     fit: FITS.includes(p.fit) ? p.fit : d.fit,
+    imageSecs: num(p.imageSecs, IMAGE_SECS, 1, 3600),
   };
 }
 
@@ -198,5 +207,6 @@ function sanitizeState(s) {
 
 module.exports = {
   defaultState, defaultWindow, sanitizeState, sanitizeSpan, sanitizePlayer, sanitizeWindow, rectQuad,
+  VIDEO_EXT, IMAGE_EXT, MEDIA_EXT,
   sanitizeScene, captureScene, applyScene, findScene,
 };

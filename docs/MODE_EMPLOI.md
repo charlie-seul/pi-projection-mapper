@@ -172,6 +172,18 @@ Si tu veux juste **une ou plusieurs vidéos en boucle, en plein écran, sans auc
 
 Le lecteur est **par sortie** : PORT 1 et PORT 2 ont chacun le leur. Il n'est pas disponible pendant le mode *Span* expérimental. On peut aussi l'allumer ou l'éteindre depuis un autre système (HomeSeer, Home Assistant…) avec ces adresses : `http://videopi1.local:3000/api/player/on` et `/api/player/off` (idem sur le port 3001 pour PORT 2).
 
+### 7.10 Mettre des photos
+Tu peux mélanger des **photos** et des vidéos dans la liste d'une fenêtre ou du lecteur plein écran.
+
+1. **Envoie-les** comme une vidéo, avec **⬆ Upload** de la carte **Media** (formats : JPG, PNG, WebP, GIF, AVIF). Elles portent la mention « · photo » dans la liste.
+2. **Ajoute-les** à la liste comme une vidéo. Dès qu'une liste contient une photo, une ligne **Seconds per photo** apparaît : c'est le temps que **chaque photo reste à l'écran** avant de passer à l'élément suivant (5 secondes par défaut, de 1 à 3600). Tu peux le changer à tout moment, il s'applique tout de suite. Chaque fenêtre et le lecteur ont leur propre réglage.
+3. Une photo se comporte comme une vidéo : elle passe à la suivante quand son temps est écoulé, **Loop**, **Shuffle**, **Fit**, **Flip**, **Brightness** et la déformation en 4 coins marchent pareil. Une photo seule reste affichée. Avec **Play once**, la dernière photo reste affichée à la fin.
+4. La **pause** arrête aussi le compte à rebours : en reprenant, la photo finit le temps qu'il lui restait. Le son d'une fenêtre ne concerne que les vidéos.
+
+**Taille.** Une photo de téléphone (12 millions de pixels) est trop lourde pour un Pi : à l'envoi, toute photo de plus de 2200 pixels est **réduite à 1920 pixels sur le grand côté** (les GIF animés ne sont pas touchés). Garde l'original de ton côté. Il n'y a pas de fondu entre deux photos : ça enchaîne sec.
+
+**Format de la fenêtre.** Comme pour une vidéo, la première photo ajoutée à une fenêtre droite et vide donne son format à la fenêtre (une photo en portrait donne une fenêtre en portrait).
+
 ---
 
 ## 8. Les mires en détail

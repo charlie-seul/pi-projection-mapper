@@ -111,6 +111,9 @@
 
       <h3>Source</h3>
       <ol id="playlist"></ol>
+      <div class="row" id="wImageRow" hidden>
+        <label title="How long each photo of this list stays on screen before the next item">Seconds per photo <input id="wImageSecs" type="number" min="1" max="3600" class="num"> s</label>
+      </div>
       <div class="row">
         <select id="libPick" class="grow"></select>
         <button id="libAdd">Add</button>
@@ -157,6 +160,9 @@
       </div>
       <div id="plBody">
         <ol id="plList"></ol>
+        <div class="row" id="plImageRow" hidden>
+          <label title="How long each photo of this list stays on screen before the next item">Seconds per photo <input id="plImageSecs" type="number" min="1" max="3600" class="num"> s</label>
+        </div>
         <div class="row">
           <select id="plPick" class="grow"></select>
           <button id="plAdd">Add</button>
@@ -189,7 +195,7 @@
       <div class="row">
         <h2>Media</h2><div class="spacer"></div>
         <button id="upBtn">⬆ Upload</button>
-        <input id="upIn" type="file" accept="video/*,.mkv" multiple hidden>
+        <input id="upIn" type="file" accept="video/*,.mkv,image/*" multiple hidden>
       </div>
       <div id="upStatus" class="muted"></div>
       <ul id="mediaList"></ul>

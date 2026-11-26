@@ -47,6 +47,8 @@ output as systemd services, and on Lite sets up a minimal labwc session (no desk
 
 - Control UI: `http://<hostname>.local:3000/` (**PORT 1**). Flip **Port 2** there to start a second, independent
   output with its own page `http://<hostname>.local:3001/` (**PORT 2**). It stays off until you switch it on.
+- **Photos:** JPG, PNG, WebP, GIF and AVIF can sit in any playlist next to videos, each shown for *Seconds per photo*
+  (5 by default). Photos over ~2200 px are scaled to 1920 px at upload. They warp and loop like videos.
 - **Simple player (no mapping):** the *Player* card plays a plain fullscreen video list (loop, shuffle, fit, volume) on
   an output; mapped windows are paused and hidden meanwhile. `GET/POST /api/player/on|off` switches it.
 - **Experimental, off by default:** *Span* shows one wide canvas across both outputs (two identical projectors side by

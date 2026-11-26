@@ -97,3 +97,21 @@ test('simple player state is off by default and sanitised', () => {
   assert.strictEqual(sanitizePlayer({ enabled: true }).enabled, true);
   assert.strictEqual(sanitizePlayer({ playing: false }).playing, false);
 });
+
+test('photos: accepted extensions, seconds per photo on windows, scenes and the player', () => {
+  const { VIDEO_EXT, IMAGE_EXT, MEDIA_EXT, sanitizeWindow, sanitizePlayer, defaultWindow, captureScene } = require('../server/state.js');
+  for (const f of ['a.jpg', 'a.JPEG', 'b.png', 'c.webp', 'd.gif', 'e.avif']) {
+    assert.ok(IMAGE_EXT.test(f) && MEDIA_EXT.test(f) && !VIDEO_EXT.test(f), f);
+  }
+  for (const f of ['a.mp4', 'b.webm', 'c.mov', 'd.mkv']) assert.ok(VIDEO_EXT.test(f) && MEDIA_EXT.test(f) && !IMAGE_EXT.test(f), f);
+  for (const f of ['notes.txt', 'a.jpg.exe', 'script.js', 'a.svg']) assert.ok(!MEDIA_EXT.test(f), f);
+  assert.strictEqual(defaultWindow().imageSecs, 5);
+  assert.strictEqual(sanitizeWindow({ id: 'x', imageSecs: 12 }).imageSecs, 12);
+  assert.strictEqual(sanitizeWindow({ id: 'x', imageSecs: 0 }).imageSecs, 1);
+  assert.strictEqual(sanitizeWindow({ id: 'x', imageSecs: 99999 }).imageSecs, 3600);
+  assert.strictEqual(sanitizeWindow({ id: 'x', imageSecs: 'abc' }).imageSecs, 5);
+  assert.strictEqual(sanitizePlayer({ imageSecs: 8 }).imageSecs, 8);
+  assert.strictEqual(sanitizePlayer({}).imageSecs, 5);
+  const st = { blackout: false, windows: [sanitizeWindow({ id: 'w1', imageSecs: 9 })] };
+  assert.strictEqual(captureScene(st, 'S', 's1').windows.w1.imageSecs, 9); // part of a scene's playback
+});

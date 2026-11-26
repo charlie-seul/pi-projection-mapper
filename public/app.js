@@ -378,8 +378,27 @@
   const mediaUrl = (item) => (/^https?:\/\//i.test(item) ? item : '/media/' + encodeURIComponent(item));
   const formatCache = new Map();
   // Real pixel size of a video ({w, h}, rotation applied), read from its metadata; null if it cannot be read.
+  const isImageName = (s) => /\.(jpe?g|png|webp|gif|avif)$/i.test(String(s).split(/[?#]/)[0]);
+  const clampSecs = (v) => Math.max(1, Math.min(3600, Math.round(Number(v)) || 5));
   function probeFormat(item) {
     if (formatCache.has(item)) return Promise.resolve(formatCache.get(item));
+    if (isImageName(item)) {
+      return new Promise((resolve) => {
+        const im = new Image();
+        const timer = setTimeout(() => resolve(null), 6000);
+        im.onload = () => {
+          clearTimeout(timer);
+          const r = im.naturalWidth && im.naturalHeight ? { w: im.naturalWidth, h: im.naturalHeight } : null;
+          if (r) formatCache.set(item, r);
+          resolve(r);
+        };
+        im.onerror = () => {
+          clearTimeout(timer);
+          resolve(null);
+        };
+        im.src = mediaUrl(item);
+      });
+    }
     return new Promise((resolve) => {
       const v = document.createElement('video');
       v.preload = 'metadata';
@@ -571,6 +590,9 @@
     setVal('wMuted', w.muted);
     setVal('wVolume', Math.round(w.volume * 100));
     setVal('wRate', String(w.rate));
+    // photos stay up for a number of seconds: the field only shows when the list holds one
+    $('wImageRow').hidden = !w.playlist.some(isImageName);
+    if (document.activeElement !== $('wImageSecs')) setVal('wImageSecs', w.imageSecs ?? 5);
     setVal('wLoop', w.loopMode);
     setVal('wShuffle', w.shuffle);
     setVal('wFit', w.fit);
@@ -667,7 +689,7 @@
       const li = document.createElement('li');
       li.innerHTML = '<span class="name"></span><span class="size"></span>';
       li.querySelector('.name').textContent = m.name;
-      li.querySelector('.size').textContent = mb(m.size);
+      li.querySelector('.size').textContent = mb(m.size) + (isImageName(m.name) ? ' · photo' : '');
       li.append(
         btn('✕', 'Delete file', async () => {
           if (confirm(`Delete ${m.name} from the library?`)) await fetch('/api/media/' + encodeURIComponent(m.name), { method: 'DELETE' });
@@ -772,6 +794,11 @@
   onWin('wMuted', 'change', (w, el) => patchWindow(w.id, { muted: el.checked }));
   onWin('wVolume', 'input', (w, el) => patchWindow(w.id, { volume: el.value / 100 }));
   onWin('wRate', 'change', (w, el) => patchWindow(w.id, { rate: +el.value }));
+  onWin('wImageSecs', 'change', (w, el) => {
+    const v = clampSecs(el.value);
+    el.value = v;
+    patchWindow(w.id, { imageSecs: v });
+  });
   onWin('wLoop', 'change', (w, el) => patchWindow(w.id, { loopMode: el.value }));
   onWin('wShuffle', 'change', (w, el) => patchWindow(w.id, { shuffle: el.checked }));
 
@@ -1144,6 +1171,8 @@
     pick.replaceChildren(...media.map((m) => new Option(m.name, m.name)));
     if (!media.length) pick.appendChild(new Option('(upload a video first)', ''));
     pick.value = v;
+    $('plImageRow').hidden = !p.playlist.some(isImageName);
+    if (document.activeElement !== $('plImageSecs')) setVal('plImageSecs', p.imageSecs ?? 5);
     setVal('plLoop', p.loopMode);
     setVal('plShuffle', p.shuffle);
     setVal('plFit', p.fit);
@@ -1172,6 +1201,11 @@
     bind('plNext', 'click', () => send({ type: 'cmd', id: 'player', action: 'next' }));
     bind('plPlay', 'click', () => setPlayer({ playing: !player().playing }));
     bind('plLoop', 'change', () => setPlayer({ loopMode: $('plLoop').value }));
+    bind('plImageSecs', 'change', () => {
+      const v = clampSecs($('plImageSecs').value);
+      $('plImageSecs').value = v;
+      setPlayer({ imageSecs: v });
+    });
     bind('plShuffle', 'change', () => setPlayer({ shuffle: $('plShuffle').checked }));
     bind('plFit', 'change', () => setPlayer({ fit: $('plFit').value }));
     bind('plMuted', 'change', () => setPlayer({ muted: $('plMuted').checked }));
