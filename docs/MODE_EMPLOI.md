@@ -236,6 +236,22 @@ Deux boutons :
 
 > **Éteins toujours avec Shutdown**, attends que la petite LED verte du Pi arrête de clignoter, **puis** débranche. Couper le courant d'un coup peut abîmer la carte SD.
 
+### Changer de réseau Wi-Fi
+
+Dans la même carte, la ligne **Wi-Fi** montre le réseau auquel le Pi est connecté et liste ceux qu'il capte.
+
+1. Choisis le réseau dans la liste (⟳ relance la recherche). **Other / hidden network…** sert pour un réseau dont le nom est caché : tape alors son nom.
+2. Tape le mot de passe (laisse vide pour un réseau déjà enregistré), puis **Connect**.
+3. Si le Pi change de réseau, la page **cesse de répondre** : c'est normal. Connecte ton ordinateur **au même réseau**, puis rouvre `http://videopi1.local:3000/`.
+
+Si le Pi n'arrive pas à rejoindre le nouveau réseau (mauvais mot de passe, trop loin), il **revient tout seul** au réseau précédent et la page affiche l'erreur.
+
+> Prévois le réseau du lieu **avant** d'y aller, avec le Pi à portée de ton ancien réseau : une fois sur un réseau inconnu, tu ne peux plus le joindre depuis l'ancien.
+
+### Le pointeur de souris
+
+Le pointeur est **invisible** sur les projecteurs. Tu pilotes tout depuis la page web : une souris branchée sur le Pi ne sert à rien.
+
 ---
 
 ## 13. Au quotidien : la check-list
