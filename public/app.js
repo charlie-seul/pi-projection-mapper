@@ -14,7 +14,9 @@
 
   const win = (id) => state.windows.find((w) => w.id === id);
   const sel = () => win(selId);
-  const color = (i) => `hsl(${(i * 67 + 20) % 360} 90% 58%)`;
+  // Window colours: eight distinct hues, no violet (the page's own palette has none).
+  const WINDOW_COLORS = ['#ff7a1f', '#22d3ee', '#a3e635', '#facc15', '#fb7185', '#2dd4bf', '#60a5fa', '#f59e0b'];
+  const color = (i) => WINDOW_COLORS[i % WINDOW_COLORS.length];
 
   // ---- networking ---------------------------------------------------------
 
@@ -193,7 +195,7 @@
     for (const side of ['left', 'right']) {
       const x0 = panelOffset(side);
       const q = localWarp(side).map(([x, y]) => [x + x0, y]);
-      const c = side === 'left' ? '#22d3ee' : '#e879f9';
+      const c = side === 'left' ? '#22d3ee' : '#fb7185';
       const poly = document.createElementNS(SVGNS, 'polygon');
       poly.setAttribute('points', q.map((p) => p.join(',')).join(' '));
       poly.setAttribute('fill', 'none');
