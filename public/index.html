@@ -50,41 +50,6 @@
   </section>
 
   <aside id="panel">
-    <div class="card" id="playerCard">
-      <div class="row">
-        <h2>Player</h2><span class="muted">no mapping</span><div class="spacer"></div>
-        <label class="chk" title="Play a plain fullscreen video list on this output, like a basic media player. Your mapped windows are paused and hidden while it is on."><input type="checkbox" id="plOn"> Fullscreen player</label>
-      </div>
-      <div id="plBody">
-        <ol id="plList"></ol>
-        <div class="row">
-          <select id="plPick" class="grow"></select>
-          <button id="plAdd">Add</button>
-        </div>
-        <div class="row">
-          <input id="plUrl" class="grow" placeholder="…or http(s):// video URL (mp4/webm)">
-          <button id="plUrlAdd">Add</button>
-        </div>
-        <div class="row">
-          <button id="plPrev" title="Previous">⏮</button>
-          <button id="plPlay" title="Play / pause">⏸</button>
-          <button id="plNext" title="Next">⏭</button>
-          <label>Loop <select id="plLoop">
-            <option value="all">Playlist</option><option value="one">Single clip</option><option value="none">Play once</option>
-          </select></label>
-          <label class="chk"><input type="checkbox" id="plShuffle"> Shuffle</label>
-        </div>
-        <div class="row">
-          <label>Fit <select id="plFit">
-            <option value="contain">Fit (letterbox)</option><option value="cover">Fill (crop)</option><option value="fill">Stretch</option>
-          </select></label>
-          <label class="chk"><input type="checkbox" id="plMuted"> Mute</label>
-          <input id="plVol" type="range" min="0" max="100" class="grow" title="Volume">
-        </div>
-      </div>
-      <div id="plNote" class="muted"></div>
-    </div>
-
     <div class="card">
       <div class="row">
         <h2>Scenes</h2><div class="spacer"></div>
@@ -183,6 +148,41 @@
         <button id="gCenter">Center</button>
       </div>
       <pre id="corners" class="mono muted"></pre>
+    </div>
+
+    <div class="card" id="playerCard">
+      <div class="row">
+        <h2>Player</h2><span class="muted">no mapping</span><div class="spacer"></div>
+        <label class="chk" title="Play a plain fullscreen video list on this output, like a basic media player. Your mapped windows are paused and hidden while it is on."><input type="checkbox" id="plOn"> Fullscreen player</label>
+      </div>
+      <div id="plBody">
+        <ol id="plList"></ol>
+        <div class="row">
+          <select id="plPick" class="grow"></select>
+          <button id="plAdd">Add</button>
+        </div>
+        <div class="row">
+          <input id="plUrl" class="grow" placeholder="…or http(s):// video URL (mp4/webm)">
+          <button id="plUrlAdd">Add</button>
+        </div>
+        <div class="row">
+          <button id="plPrev" title="Previous">⏮</button>
+          <button id="plPlay" title="Play / pause">⏸</button>
+          <button id="plNext" title="Next">⏭</button>
+          <label>Loop <select id="plLoop">
+            <option value="all">Playlist</option><option value="one">Single clip</option><option value="none">Play once</option>
+          </select></label>
+          <label class="chk"><input type="checkbox" id="plShuffle"> Shuffle</label>
+        </div>
+        <div class="row">
+          <label>Fit <select id="plFit">
+            <option value="contain">Fit (letterbox)</option><option value="cover">Fill (crop)</option><option value="fill">Stretch</option>
+          </select></label>
+          <label class="chk"><input type="checkbox" id="plMuted"> Mute</label>
+          <input id="plVol" type="range" min="0" max="100" class="grow" title="Volume">
+        </div>
+      </div>
+      <div id="plNote" class="muted"></div>
     </div>
 
     <div class="card">
