@@ -36,6 +36,9 @@ try {
   if (e.code !== 'ENOENT') console.warn('Could not read state.json, starting fresh:', e.message);
 }
 
+// A test pattern is an alignment aid: never come back from a restart with one lit on the projector.
+state.windows.forEach((w) => { w.mire = 'off'; });
+
 let saveTimer = null;
 function saveSoon() {
   clearTimeout(saveTimer);

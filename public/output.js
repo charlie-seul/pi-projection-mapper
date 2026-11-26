@@ -41,6 +41,9 @@
     video.preload = 'auto';
     video.disablePictureInPicture = true;
     el.appendChild(video);
+    const mire = document.createElement('div');
+    mire.className = 'mire';
+    el.appendChild(mire);
     const outline = document.createElement('div');
     outline.className = 'outline';
     const label = document.createElement('div');
@@ -48,7 +51,7 @@
     outline.appendChild(label);
     el.appendChild(outline);
     stage.insertBefore(el, gridEl);
-    const rec = { w, el, video, outline, label, idx: 0, listKey: null, lastError: null };
+    const rec = { w, el, video, outline, label, mire, mireKey: '', idx: 0, listKey: null, lastError: null };
     video.addEventListener('ended', () => onEnded(rec));
     video.addEventListener('error', () => {
       rec.lastError = 'cannot play ' + (video.currentSrc || '');
@@ -115,6 +118,81 @@
     }
   }
 
+  // Test pattern drawn in the window's own w x h space, so the keystone warps it exactly like the video:
+  // straight lines and a round circle mean the corners are right; the corner colours (top-left red, top-right
+  // green, bottom-right blue, bottom-left yellow) show orientation and flips.
+  const SVGNS = 'http://www.w3.org/2000/svg';
+  function svgEl(parent, tag, attrs, text) {
+    const e = document.createElementNS(SVGNS, tag);
+    for (const [k, v] of Object.entries(attrs || {})) e.setAttribute(k, v);
+    if (text != null) e.textContent = text;
+    parent.appendChild(e);
+    return e;
+  }
+
+  function renderMire(rec) {
+    const { w } = rec;
+    const mode = w.mire || 'off';
+    const key = `${mode}|${w.size.w}x${w.size.h}|${w.name}`;
+    if (key === rec.mireKey) return;
+    rec.mireKey = key;
+    rec.mire.textContent = '';
+    rec.mire.style.display = mode === 'off' ? 'none' : 'block';
+    if (mode === 'off') return;
+
+    const W = w.size.w;
+    const H = w.size.h;
+    const m = Math.min(W, H);
+    const svg = svgEl(rec.mire, 'svg', { width: W, height: H, viewBox: `0 0 ${W} ${H}` });
+    const line = (x1, y1, x2, y2, stroke, sw) => svgEl(svg, 'line', { x1, y1, x2, y2, stroke, 'stroke-width': sw });
+
+    if (mode === 'bars') {
+      const bars = ['#fff', '#ff0', '#0ff', '#0f0', '#f0f', '#f00', '#00f'];
+      const bh = H * 0.75;
+      const bw = W / bars.length;
+      bars.forEach((c, i) => svgEl(svg, 'rect', { x: i * bw, y: 0, width: bw + 1, height: bh, fill: c }));
+      for (let i = 0; i < 8; i++) {
+        const g = Math.round((255 * i) / 7);
+        svgEl(svg, 'rect', { x: (i * W) / 8, y: bh, width: W / 8 + 1, height: H - bh, fill: `rgb(${g},${g},${g})` });
+      }
+    } else {
+      svgEl(svg, 'rect', { x: 0, y: 0, width: W, height: H, fill: '#000' });
+      if (mode === 'checker') {
+        const s = m / 8;
+        for (let r = 0; r * s < H; r++) {
+          for (let c = 0; c * s < W; c++) {
+            if ((r + c) % 2 === 0) {
+              svgEl(svg, 'rect', { x: c * s, y: r * s, width: Math.min(s, W - c * s), height: Math.min(s, H - r * s), fill: '#fff' });
+            }
+          }
+        }
+      } else {
+        // grid: square cells, centre cross, diagonals, and a circle that must look round once aligned
+        const s = m / 10;
+        for (let x = s; x < W; x += s) line(x, 0, x, H, '#666', 2);
+        for (let y = s; y < H; y += s) line(0, y, W, y, '#666', 2);
+        line(W / 2, 0, W / 2, H, '#fff', 3);
+        line(0, H / 2, W, H / 2, '#fff', 3);
+        line(0, 0, W, H, '#ff6a00', 2);
+        line(W, 0, 0, H, '#ff6a00', 2);
+        svgEl(svg, 'circle', { cx: W / 2, cy: H / 2, r: m * 0.4, fill: 'none', stroke: '#0ff', 'stroke-width': 4 });
+      }
+    }
+
+    // frame + orientation markers on every pattern
+    svgEl(svg, 'rect', { x: 2, y: 2, width: W - 4, height: H - 4, fill: 'none', stroke: '#ff6a00', 'stroke-width': 4 });
+    const k = m * 0.12;
+    [[0, 0, '#f00'], [W - k, 0, '#0c0'], [W - k, H - k, '#33f'], [0, H - k, '#ff0']]
+      .forEach(([x, y, c]) => svgEl(svg, 'rect', { x, y, width: k, height: k, fill: c }));
+
+    // name + size on a dark plate so it stays readable over any pattern
+    const fs = Math.max(14, m * 0.07);
+    svgEl(svg, 'rect', { x: W / 2 - fs * 5, y: H / 2 - fs * 1.3, width: fs * 10, height: fs * 2.6, fill: 'rgba(0,0,0,.75)' });
+    const font = { 'text-anchor': 'middle', 'font-family': 'system-ui, sans-serif' };
+    svgEl(svg, 'text', { ...font, x: W / 2, y: H / 2 - fs * 0.1, fill: '#fff', 'font-weight': 700, 'font-size': fs }, w.name);
+    svgEl(svg, 'text', { ...font, x: W / 2, y: H / 2 + fs * 0.95, fill: '#aaa', 'font-size': fs * 0.7 }, `${W}×${H}`);
+  }
+
   function applyWindow(w) {
     const rec = wins.get(w.id) || makeWin(w);
     rec.w = w;
@@ -129,6 +207,7 @@
     rec.video.style.transform = `scale(${w.flipH ? -1 : 1}, ${w.flipV ? -1 : 1})`;
     rec.outline.style.display = w.showOutline ? 'block' : 'none';
     rec.label.textContent = w.name;
+    renderMire(rec);
 
     const key = w.playlist.join('\n');
     if (key !== rec.listKey) {

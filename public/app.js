@@ -254,7 +254,13 @@
 
   // ---- rendering ----------------------------------------------------------
 
+  // The header "Mire" box is checked when every window currently shows a test pattern.
+  function syncMireAll() {
+    $('mireAll').checked = state.windows.length > 0 && state.windows.every((w) => w.mire && w.mire !== 'off');
+  }
+
   function renderAll() {
+    syncMireAll();
     $('showGrid').checked = state.showGrid;
     $('blackout').checked = state.blackout;
     if (document.activeElement !== $('canvasW')) $('canvasW').value = state.canvas.w;
@@ -361,6 +367,7 @@
     setVal('wName', w.name);
     setVal('wEnabled', w.enabled);
     setVal('wOutline', w.showOutline);
+    setVal('wMire', w.mire || 'off');
     setVal('wMuted', w.muted);
     setVal('wVolume', Math.round(w.volume * 100));
     setVal('wRate', String(w.rate));
@@ -515,6 +522,15 @@
     renderWinList();
   });
   onWin('wOutline', 'change', (w, el) => patchWindow(w.id, { showOutline: el.checked }));
+  onWin('wMire', 'change', (w, el) => {
+    patchWindow(w.id, { mire: el.value });
+    syncMireAll();
+  });
+  // Header switch: test pattern on every window at once (grid + circle), or off everywhere.
+  bind('mireAll', 'change', (e) => {
+    state.windows.forEach((w) => patchWindow(w.id, { mire: e.target.checked ? 'grid' : 'off' }));
+    syncMireAll();
+  });
   onWin('wDelete', 'click', (w) => {
     if (confirm(`Delete "${w.name}"?`)) send({ type: 'removeWindow', id: w.id });
   });

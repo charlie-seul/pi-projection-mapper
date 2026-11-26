@@ -9,6 +9,8 @@
   #stage { position: absolute; left: 0; top: 0; transform-origin: 0 0; background: #000; overflow: hidden; }
   .win { position: absolute; left: 0; top: 0; transform-origin: 0 0; overflow: hidden; background: #000; will-change: transform; }
   .win video { position: absolute; inset: 0; width: 100%; height: 100%; background: #000; }
+  .win .mire { position: absolute; inset: 0; display: none; pointer-events: none; }
+  .win .mire svg { display: block; }
   .win .outline { position: absolute; inset: 0; box-sizing: border-box; border: 4px solid #ff6a00;
     background:
       linear-gradient(to top right, transparent calc(50% - 1px), #ff6a00 50%, transparent calc(50% + 1px)),
