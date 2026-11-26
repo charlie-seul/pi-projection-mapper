@@ -177,7 +177,9 @@
     selId = id;
     selCorner = corner >= 0 ? corner : null;
     const w = win(id);
-    drag = { id, corner, start: toCanvas(e), quad: w.quad.map((p) => [...p]) };
+    // `acc` is how far the grabbed corner/window has moved, built up event by event so the precision mode can be
+    // switched on or off in the middle of a drag without a jump.
+    drag = { id, corner, last: toCanvas(e), acc: [0, 0], quad: w.quad.map((p) => [...p]) };
     overlay.setPointerCapture(e.pointerId);
     if (changed) renderAll();
     else renderOverlay();
@@ -185,6 +187,7 @@
 
   // Ratio lock: the projector is modelled as a pinhole with an assumed throw ratio (focal length / image width) and the
   // optical axis at the canvas centre. Only matters for strong perspective; a straight rectangle is exact whatever it is.
+  const PRECISION = 0.15;
   const PROJ_THROW = 1.3;
   const intrinsics = () => [PROJ_THROW * state.canvas.w, state.canvas.w / 2, state.canvas.h / 2];
   const ratioLocked = (w) => w.lockRatio !== false;
@@ -207,8 +210,13 @@
   overlay.addEventListener('pointermove', (e) => {
     if (!drag) return;
     const [x, y] = toCanvas(e);
-    const dx = x - drag.start[0];
-    const dy = y - drag.start[1];
+    // Precision mode (Cmd or Ctrl held, or the "Precision" box): the pointer moves things PRECISION times as far.
+    const k = $('precision').checked || e.metaKey || e.ctrlKey ? PRECISION : 1;
+    drag.acc[0] += (x - drag.last[0]) * k;
+    drag.acc[1] += (y - drag.last[1]) * k;
+    drag.last = [x, y];
+    const dx = drag.acc[0];
+    const dy = drag.acc[1];
     let quad;
     if (drag.corner < 0) {
       quad = drag.quad.map((p) => [Math.round(p[0] + dx), Math.round(p[1] + dy)]);

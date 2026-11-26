@@ -38,8 +38,9 @@
       <svg id="overlay" xmlns="http://www.w3.org/2000/svg"></svg>
     </div>
     <div class="row hint">
-      <span>Drag a window to move, drag a corner to keystone. Arrow keys nudge the selected corner (Shift = 10px). Mouse wheel scales.</span>
+      <span>Drag a window to move, drag a corner to keystone. Arrow keys nudge the selected corner (Shift = 10px). Mouse wheel scales. Hold Cmd/Ctrl (or tick Precision) for fine moves.</span>
       <div class="spacer"></div>
+      <label class="chk" title="Fine adjustment: the mouse moves corners and windows about 7 times less. Same as holding Cmd (Mac) or Ctrl while dragging."><input type="checkbox" id="precision"> Precision</label>
       <label class="chk"><input type="checkbox" id="livePreview" checked> Live video</label>
       <label>Canvas
         <input type="number" id="canvasW" min="320" max="8192"> ×

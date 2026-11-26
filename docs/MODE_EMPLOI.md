@@ -123,6 +123,7 @@ C'est l'étape clé : aligner la fenêtre sur ta surface réelle.
 3. **Déformer** : glisse un des **4 ronds** aux coins jusqu'à ce que le coin projeté tombe sur le coin de ta surface.
 4. **Agrandir / réduire** : molette de la souris, ou boutons **− Size / + Size**.
 5. **Ajustement fin** : clique sur un rond puis utilise les **flèches du clavier** (avec **Maj** : pas de 10 pixels). Sans rond sélectionné, les flèches déplacent toute la fenêtre.
+   **Mode précision** : quand l'aperçu est petit, un tout petit geste de souris déplace beaucoup. Maintiens **Cmd** (Mac) ou **Ctrl** pendant que tu glisses un rond ou une fenêtre : elle bouge environ **7 fois moins** que ta souris. Tu peux aussi cocher **Precision** sous l'aperçu pour rester dans ce mode. Tu peux enclencher ou relâcher la touche en plein glissement, sans saut.
 6. **Centrer** la fenêtre : bouton **Center**. **Tout remettre droit** : bouton **Reset keystone**.
 
 Astuce : tamise la lumière de la pièce et règle les coins **un par un**. Quand tout est bon, les lignes du quadrillage sont droites et les carrés ont l'air réguliers sur ta surface.
