@@ -42,9 +42,10 @@
     <div class="row hint">
       <span>Drag a window to move, drag a corner to keystone. Arrow keys nudge the selected corner (Shift = 10px). Mouse wheel scales. Hold Cmd/Ctrl (or tick Precision) for fine moves.</span>
       <div class="spacer"></div>
-      <label class="zoomCtl" title="Magnify the preview to place corners precisely. This only changes the view, never the windows. Move the view: hold Space and drag, or drag with the middle button. Ctrl + wheel (or a trackpad pinch) zooms too.">Zoom
+      <label class="zoomCtl" title="Magnify the preview to place corners precisely. This only changes the view, never the windows. Move the view: hold H (or Space) and drag, or use the ✋ Move button, or the middle button. Ctrl + wheel (or a trackpad pinch) zooms too.">Zoom
         <input type="range" id="viewZoom" min="100" max="800" step="5" value="100">
         <span id="viewZoomLbl" class="mono">100%</span>
+        <button id="viewHand" title="Hand tool: drag to move the zoomed view. Same as holding H or Space while dragging.">✋ Move</button>
         <button id="viewZoomFit" title="Back to the whole picture">Fit</button>
       </label>
       <label class="chk" title="Fine adjustment: the mouse moves corners and windows about 7 times less. Same as holding Cmd (Mac) or Ctrl while dragging."><input type="checkbox" id="precision"> Precision</label>

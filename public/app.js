@@ -125,6 +125,9 @@
   // View zoom: only magnifies the preview (stageZoom) so corners can be placed precisely; windows are untouched.
   // x, y = where the picture's top-left sits inside the stage box, in screen px (0 when not zoomed, negative when zoomed).
   const view = { z: 1, x: 0, y: 0 };
+  let handKey = false; // H or Space held
+  let handToggle = false; // the ✋ Move button
+  const handOn = () => handKey || handToggle;
   const stageZoom = $('stageZoom');
   function clampView() {
     const W = stageWrap.clientWidth;
@@ -138,6 +141,7 @@
     stageZoom.style.transform = view.z === 1 ? '' : `translate(${view.x}px, ${view.y}px) scale(${view.z})`;
     $('viewZoom').value = Math.round(view.z * 100);
     $('viewZoomLbl').textContent = Math.round(view.z * 100) + '%';
+    stageWrap.classList.toggle('hand', handOn() && view.z > 1);
     renderOverlay(); // handles keep their size on screen
   }
   // Zoom to z, keeping the point under (sx, sy) (px inside the stage box) where it is.
@@ -476,21 +480,41 @@
     applyView();
   });
   // Move the zoomed view: Space + drag, or the middle button (captured before any window/corner handler sees it).
-  let spaceDown = false;
+  // Hand tool: hold H or Space, or switch the "✋ Move" button on, then drag. Middle button always works.
   let panDrag = null;
+  const syncHand = () => {
+    stageWrap.classList.toggle('hand', handOn() && view.z > 1);
+    $('viewHand').classList.toggle('on', handToggle);
+  };
+  const typing = (t) => !!t && (t.tagName === 'TEXTAREA' || t.tagName === 'SELECT' || (t.tagName === 'INPUT' && !/^(range|checkbox|radio|button)$/.test(t.type)));
   addEventListener('keydown', (e) => {
-    if (e.code === 'Space' && !/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test((e.target || {}).tagName || '')) {
-      spaceDown = true;
-      if (view.z > 1) e.preventDefault();
+    if (typing(e.target) || e.metaKey || e.ctrlKey || e.altKey) return;
+    if (e.code === 'Space' || e.key === 'h' || e.key === 'H') {
+      handKey = true;
+      if (e.code === 'Space' && view.z > 1) e.preventDefault(); // no page scroll / button click while panning
+      syncHand();
     }
   });
   addEventListener('keyup', (e) => {
-    if (e.code === 'Space') spaceDown = false;
+    if (e.code === 'Space' || e.key === 'h' || e.key === 'H') {
+      handKey = false;
+      syncHand();
+    }
   });
+  addEventListener('blur', () => {
+    handKey = false;
+    syncHand();
+  });
+  $('viewHand').addEventListener('click', () => {
+    handToggle = !handToggle;
+    syncHand();
+  });
+  // after using the slider, give the keyboard back to the page so H / Space / arrows work at once
+  $('viewZoom').addEventListener('change', (e) => e.target.blur());
   overlay.addEventListener(
     'pointerdown',
     (e) => {
-      if (!(e.button === 1 || (spaceDown && e.button === 0)) || view.z === 1) return;
+      if (!(e.button === 1 || (handOn() && e.button === 0)) || view.z === 1) return;
       e.preventDefault();
       e.stopPropagation();
       panDrag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
