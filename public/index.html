@@ -47,7 +47,7 @@
         <button id="viewHand" title="Hand tool: drag to move the zoomed view. Same as holding H or Space while dragging.">✋ Move</button>
         <button id="viewZoomFit" title="Back to the whole picture">Fit</button>
       </label>
-      <label class="chk" id="plQuickBox" title="Play a plain fullscreen video list on this output, no mapping (same switch as the Player tab). Your mapped windows are paused and hidden while it is on."><input type="checkbox" id="plOnQuick"> Fullscreen player</label>
+      <label class="chk" id="plQuickBox" title="Play a plain fullscreen video list on this output, no mapping (same switch as the Simple mode tab). Your mapped windows are paused and hidden while it is on."><input type="checkbox" id="plOnQuick"> Simple mode</label>
       <div class="spacer"></div>
       <label class="chk" title="Fine adjustment: the mouse moves corners and windows about 7 times less. Same as holding Cmd (Mac) or Ctrl while dragging."><input type="checkbox" id="precision"> Precision</label>
       <label class="chk"><input type="checkbox" id="livePreview" checked> Live video</label>
@@ -60,8 +60,8 @@
 
   <aside id="panel">
     <nav id="tabs" role="tablist" aria-label="Control panel sections">
-      <button class="tab" role="tab" data-go="map" title="Scenes, windows and the selected window's settings">Windows</button>
-      <button class="tab" role="tab" data-go="player" title="Plain fullscreen player, no mapping">Player</button>
+      <button class="tab" role="tab" data-go="map" title="Scenes, windows and the selected window's settings">Scenes &amp; windows</button>
+      <button class="tab" role="tab" data-go="player" title="Simple mode: a plain fullscreen video list, no mapping">Simple mode</button>
       <button class="tab" role="tab" data-go="media" title="Uploaded clips and photos">Media</button>
       <button class="tab" role="tab" data-go="pi" title="Raspberry Pi status, audio, reboot">Raspberry</button>
       <button class="tab" role="tab" data-go="exp" title="Experimental: master / follower, span">Experimental</button>
@@ -202,7 +202,7 @@
 
     <div class="card" id="playerCard" data-tab="player">
       <div class="row">
-        <h2>Fullscreen player</h2><span class="muted">no mapping</span><div class="spacer"></div>
+        <h2>Simple mode</h2><span class="muted">fullscreen player, no mapping</span><div class="spacer"></div>
         <label class="chk" title="Play a plain fullscreen video list on this output, like a basic media player. Your mapped windows are paused and hidden while it is on."><input type="checkbox" id="plOn"> On</label>
       </div>
       <div id="plBody">
