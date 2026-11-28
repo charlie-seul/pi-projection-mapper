@@ -111,3 +111,14 @@ test('fitAspect un-flattens a stretched quad', () => {
   assert.ok(fixed);
   assert.ok(Math.abs(Math.log(H.quadAspect(fixed, F, U0, V0) / A)) < 0.01);
 });
+
+test('invert maps canvas points back to window-local points', () => {
+  const H = require('../public/homography.js');
+  const quad = [[100, 80], [700, 120], [660, 500], [90, 430]];
+  const M = H.invert(H.fromRect(640, 360, quad));
+  for (const [x, y] of [[0, 0], [640, 360], [320, 180], [100, 300]]) {
+    const [X, Y] = H.apply(H.fromRect(640, 360, quad), x, y);
+    const [bx, by] = H.applyInv(M, X, Y);
+    assert.ok(Math.abs(bx - x) < 1e-6 && Math.abs(by - y) < 1e-6);
+  }
+});

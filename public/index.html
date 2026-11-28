@@ -133,6 +133,19 @@
       <div class="row"><label class="lbl">Opacity</label><input id="wOpacity" type="range" min="0" max="100" class="grow"></div>
       <div class="row"><label class="lbl">Brightness</label><input id="wBright" type="range" min="0" max="200" class="grow"></div>
 
+      <h3>Mask</h3>
+      <div class="row">
+        <label class="chk" title="Cut the picture to a shape, so it does not spill outside the surface"><input type="checkbox" id="mOn"> Mask on</label>
+        <label class="chk" title="Hide the inside of the shape instead of the outside"><input type="checkbox" id="mInvert"> Invert</label>
+        <button id="mEdit" title="Show the shape's points on the preview and drag them">✎ Edit shape</button>
+      </div>
+      <div class="row" id="mTools">
+        <button id="mRect">Rectangle</button>
+        <button id="mEllipse">Ellipse</button>
+        <button id="mTri">Triangle</button>
+      </div>
+      <div class="muted" id="mHelp" hidden>Drag a point to move it · click an edge to add a point · double-click (or Alt-click) a point to remove it</div>
+
       <h3>Geometry</h3>
       <div class="row">
         <label>Aspect <select id="wAspect">

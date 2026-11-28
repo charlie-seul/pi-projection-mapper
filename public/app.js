@@ -134,6 +134,10 @@
     state.windows.forEach((w, i) => {
       const c = color(i);
       const isSel = w.id === selId;
+      if (isSel && maskEdit && w.mask && w.mask.enabled) {
+        drawMaskEditor(w, c, k);
+        return;
+      }
       const poly = document.createElementNS(SVGNS, 'polygon');
       poly.setAttribute('points', w.quad.map((p) => p.join(',')).join(' '));
       poly.setAttribute('fill', isSel ? 'rgba(255,255,255,.04)' : 'rgba(0,0,0,0.001)');
@@ -171,6 +175,75 @@
     });
     if (spanEditing()) drawSpanPanels(k);
   }
+
+  // ---- mask editor: the shape's points, drawn through the window's keystone ------------------------------------
+  let maskEdit = false;
+  const clamp01 = (v) => Math.min(1, Math.max(0, v));
+  const maskToCanvas = (w, p) => Homography.apply(Homography.fromRect(w.size.w, w.size.h, w.quad), p[0] * w.size.w, p[1] * w.size.h);
+  function canvasToMask(w, x, y) {
+    const M = Homography.invert(Homography.fromRect(w.size.w, w.size.h, w.quad));
+    if (!M) return null;
+    const [lx, ly] = Homography.applyInv(M, x, y);
+    return [clamp01(lx / w.size.w), clamp01(ly / w.size.h)];
+  }
+  const setMask = (w, patch, live) => patchWindow(w.id, { mask: { ...w.mask, ...patch } }, { live });
+
+  function drawMaskEditor(w, c, k) {
+    const mk = (tag, attrs) => {
+      const e = document.createElementNS(SVGNS, tag);
+      for (const [n, v] of Object.entries(attrs)) e.setAttribute(n, v);
+      overlay.appendChild(e);
+      return e;
+    };
+    // the window's own outline, for reference only
+    mk('polygon', { points: w.quad.map((p) => p.join(',')).join(' '), fill: 'none', stroke: c, 'stroke-width': 1.5 * k, 'stroke-dasharray': `${6 * k} ${5 * k}`, 'pointer-events': 'none' });
+    const pts = w.mask.points.map((p) => maskToCanvas(w, p));
+    mk('polygon', { points: pts.map((p) => p.join(',')).join(' '), fill: 'rgba(255,255,255,.12)', stroke: '#fff', 'stroke-width': 2 * k, 'pointer-events': 'none' });
+    // fat invisible edges: click one to insert a point there
+    pts.forEach((p, i) => {
+      const q = pts[(i + 1) % pts.length];
+      const e = mk('line', { x1: p[0], y1: p[1], x2: q[0], y2: q[1], stroke: 'transparent', 'stroke-width': 16 * k });
+      e.style.cursor = 'copy';
+      e.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (w.mask.points.length >= 64) return;
+        const np = canvasToMask(w, ...toCanvas(ev));
+        if (!np) return;
+        const list = w.mask.points.map((x) => [...x]);
+        list.splice(i + 1, 0, np);
+        setMask(w, { points: list });
+        drag = { mask: true, id: w.id, index: i + 1, last: [0, 0], acc: [0, 0] };
+        overlay.setPointerCapture(ev.pointerId);
+      });
+    });
+    pts.forEach((p, i) => {
+      const h = mk('circle', { cx: p[0], cy: p[1], r: 7 * k, fill: '#fff', stroke: '#000', 'stroke-width': 1.5 * k });
+      h.style.cursor = 'grab';
+      const remove = () => {
+        if (w.mask.points.length <= 3) return;
+        setMask(w, { points: w.mask.points.filter((_, j) => j !== i) });
+      };
+      h.addEventListener('pointerdown', (ev) => {
+        ev.preventDefault();
+        ev.stopPropagation();
+        if (ev.altKey) return remove();
+        drag = { mask: true, id: w.id, index: i, last: [0, 0], acc: [0, 0] };
+        overlay.setPointerCapture(ev.pointerId);
+      });
+      h.addEventListener('dblclick', remove);
+    });
+  }
+
+  const ELLIPSE_PTS = 32;
+  const MASK_SHAPES = {
+    rect: () => [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]],
+    ellipse: () => Array.from({ length: ELLIPSE_PTS }, (_, i) => {
+      const a = (i / ELLIPSE_PTS) * Math.PI * 2;
+      return [Math.round((0.5 + 0.45 * Math.cos(a)) * 10000) / 10000, Math.round((0.5 + 0.45 * Math.sin(a)) * 10000) / 10000];
+    }),
+    tri: () => [[0.5, 0.08], [0.92, 0.92], [0.08, 0.92]],
+  };
 
   // ---- EXPERIMENTAL span: corner handles for each projector's whole picture ---------------------------------
   const spanEditing = () => !!(state.span && state.span.enabled && $('spanEdit') && $('spanEdit').checked);
@@ -270,6 +343,15 @@
   overlay.addEventListener('pointermove', (e) => {
     if (!drag) return;
     const [x, y] = toCanvas(e);
+    if (drag.mask) {
+      const w = win(drag.id);
+      const np = w && canvasToMask(w, x, y);
+      if (!np) return;
+      const list = w.mask.points.map((p) => [...p]);
+      if (drag.index < list.length) list[drag.index] = np;
+      setMask(w, { points: list }, true);
+      return;
+    }
     // Precision mode (Cmd or Ctrl held, or the "Precision" box): the pointer moves things PRECISION times as far.
     const k = $('precision').checked || e.metaKey || e.ctrlKey ? PRECISION : 1;
     drag.acc[0] += (x - drag.last[0]) * k;
@@ -600,6 +682,15 @@
     setVal('wFlipV', w.flipV);
     setVal('wOpacity', Math.round(w.opacity * 100));
     setVal('wBright', Math.round(w.brightness * 100));
+    const mk = w.mask || { enabled: false, invert: false };
+    setVal('mOn', mk.enabled);
+    setVal('mInvert', mk.invert);
+    if (!mk.enabled) maskEdit = false;
+    $('mEdit').classList.toggle('on', maskEdit);
+    $('mEdit').textContent = maskEdit ? '✓ Done editing' : '✎ Edit shape';
+    $('mHelp').hidden = !maskEdit;
+    $('mTools').hidden = !mk.enabled;
+    $('mEdit').disabled = !mk.enabled;
     setVal('wW', w.size.w);
     setVal('wH', w.size.h);
     const r = (w.size.w / w.size.h).toFixed(3);
@@ -823,6 +914,19 @@
   });
 
   onWin('wFit', 'change', (w, el) => patchWindow(w.id, { fit: el.value }));
+  onWin('mOn', 'change', (w, el) => {
+    maskEdit = el.checked;
+    setMask(w, { enabled: el.checked });
+  });
+  onWin('mInvert', 'change', (w, el) => setMask(w, { invert: el.checked }));
+  onWin('mEdit', 'click', () => {
+    maskEdit = !maskEdit;
+    renderOverlay();
+    syncPanel();
+  });
+  for (const [id, shape] of [['mRect', 'rect'], ['mEllipse', 'ellipse'], ['mTri', 'tri']]) {
+    onWin(id, 'click', (w) => setMask(w, { enabled: true, points: MASK_SHAPES[shape]() }));
+  }
   onWin('wFlipH', 'change', (w, el) => patchWindow(w.id, { flipH: el.checked }));
   onWin('wFlipV', 'change', (w, el) => patchWindow(w.id, { flipV: el.checked }));
   onWin('wOpacity', 'input', (w, el) => patchWindow(w.id, { opacity: el.value / 100 }));

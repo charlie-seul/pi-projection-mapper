@@ -45,8 +45,27 @@ function defaultWindow(n = 1) {
     flipV: false,
     showOutline: false,
     mire: 'off',
+    mask: defaultMask(),
     lockRatio: true, // pulling corners keeps the picture's proportions (see Homography.constrainCorner)
   };
+}
+
+// Mask: a polygon in the window's own coordinates (0..1 across and down the video rectangle), so it follows the
+// keystone. `invert` hides the inside instead of the outside. Never part of a scene (it is shape, like the quad).
+const MASK_MAX_POINTS = 64;
+function defaultMask() {
+  return { enabled: false, invert: false, points: [[0.1, 0.1], [0.9, 0.1], [0.9, 0.9], [0.1, 0.9]] };
+}
+
+function sanitizeMask(m) {
+  const d = defaultMask();
+  if (!m || typeof m !== 'object') return d;
+  const pts = (Array.isArray(m.points) ? m.points : [])
+    .map((p) => (Array.isArray(p) && p.length === 2 ? [num(p[0], NaN, 0, 1), num(p[1], NaN, 0, 1)] : null))
+    .filter((p) => p && Number.isFinite(p[0]) && Number.isFinite(p[1]))
+    .map((p) => [Math.round(p[0] * 10000) / 10000, Math.round(p[1] * 10000) / 10000])
+    .slice(0, MASK_MAX_POINTS);
+  return { enabled: m.enabled === true && pts.length >= 3, invert: m.invert === true, points: pts.length >= 3 ? pts : d.points };
 }
 
 function sanitizeQuad(q, fallback) {
@@ -79,6 +98,7 @@ function sanitizeWindow(w) {
     flipV: !!w.flipV,
     showOutline: !!w.showOutline,
     mire: MIRES.includes(w.mire) ? w.mire : 'off',
+    mask: sanitizeMask(w.mask),
     lockRatio: w.lockRatio !== false,
   };
 }
@@ -206,6 +226,7 @@ function sanitizeState(s) {
 }
 
 module.exports = {
+  sanitizeMask, defaultMask,
   defaultState, defaultWindow, sanitizeState, sanitizeSpan, sanitizePlayer, sanitizeWindow, rectQuad,
   VIDEO_EXT, IMAGE_EXT, MEDIA_EXT,
   sanitizeScene, captureScene, applyScene, findScene,

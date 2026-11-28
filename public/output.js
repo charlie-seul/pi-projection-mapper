@@ -265,6 +265,22 @@
       el.style.filter = (w.brightness ?? 1) === 1 ? '' : `brightness(${w.brightness})`;
       el.style.transform = `scale(${w.flipH ? -1 : 1}, ${w.flipV ? -1 : 1})`;
     }
+    // the clip goes on the (never flipped) window box's children via a wrapper-free trick: clip the window itself and
+    // let it be transparent, so what the mask hides really shows what is under it
+    const clip = maskClip(w.mask);
+    rec.el.style.clipPath = clip;
+    rec.el.style.background = clip ? 'transparent' : '';
+    rec.video.style.background = clip ? 'transparent' : '';
+  }
+
+  // Mask: clip-path in % of the window box, so it is warped with the window. Inverted = outer box + polygon, even-odd.
+  function maskClip(m) {
+    if (!m || !m.enabled || !Array.isArray(m.points) || m.points.length < 3) return '';
+    const pc = (p) => `${(p[0] * 100).toFixed(3)}% ${(p[1] * 100).toFixed(3)}%`;
+    const pts = m.points.map(pc);
+    return m.invert
+      ? `polygon(evenodd, 0 0, 100% 0, 100% 100%, 0 100%, 0 0, ${pts.join(', ')}, ${pts[0]})`
+      : `polygon(${pts.join(', ')})`;
   }
 
   function clearImageTimer(rec) {

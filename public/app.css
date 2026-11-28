@@ -166,3 +166,4 @@ ul, ol { list-style: none; margin: 8px 0; padding: 0; }
   *, *::before, *::after { transition: none !important; animation: none !important; }
   button:hover, .btn:hover { transform: none; }
 }
+button.on { background: var(--accent, #ff7a1f); color: #000; }

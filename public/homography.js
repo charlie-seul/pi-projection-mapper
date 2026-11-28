@@ -130,5 +130,20 @@
     return at(Math.sqrt(lo * hi)).map(([x, y]) => [Math.round(x * 10) / 10, Math.round(y * 10) / 10]); // 0.1 px: whole pixels would drift the ratio
   }
 
-  return { fromRect, matrix3d, apply, quadAspect, constrainCorner, fitAspect };
+  // Inverse of the projective map H (as returned by fromRect): canvas point -> window-local point. null if singular.
+  function invert(H) {
+    const [a, b, c, d, e, f, g, h] = H;
+    const A = e - f * h, B = c * h - b, C = b * f - c * e;
+    const D = f * g - d, E = a - c * g, F = c * d - a * f;
+    const G = d * h - e * g, Hh = b * g - a * h, I = a * e - b * d;
+    const det = a * A + b * D + c * G;
+    if (!Number.isFinite(det) || Math.abs(det) < 1e-12) return null;
+    return [A, B, C, D, E, F, G, Hh, I].map((v) => v / det);
+  }
+  function applyInv(M, x, y) {
+    const k = M[6] * x + M[7] * y + M[8];
+    return [(M[0] * x + M[1] * y + M[2]) / k, (M[3] * x + M[4] * y + M[5]) / k];
+  }
+
+  return { fromRect, matrix3d, apply, invert, applyInv, quadAspect, constrainCorner, fitAspect };
 });
