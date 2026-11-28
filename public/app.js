@@ -122,8 +122,47 @@
     overlay.setAttribute('viewBox', `0 0 ${w} ${h}`);
   }
 
+  // View zoom: only magnifies the preview (stageZoom) so corners can be placed precisely; windows are untouched.
+  // x, y = where the picture's top-left sits inside the stage box, in screen px (0 when not zoomed, negative when zoomed).
+  const view = { z: 1, x: 0, y: 0 };
+  const stageZoom = $('stageZoom');
+  function clampView() {
+    const W = stageWrap.clientWidth;
+    const H = stageWrap.clientHeight;
+    view.z = Math.min(8, Math.max(1, view.z));
+    view.x = Math.min(0, Math.max(W * (1 - view.z), view.x));
+    view.y = Math.min(0, Math.max(H * (1 - view.z), view.y));
+  }
+  function applyView() {
+    clampView();
+    stageZoom.style.transform = view.z === 1 ? '' : `translate(${view.x}px, ${view.y}px) scale(${view.z})`;
+    $('viewZoom').value = Math.round(view.z * 100);
+    $('viewZoomLbl').textContent = Math.round(view.z * 100) + '%';
+    renderOverlay(); // handles keep their size on screen
+  }
+  // Zoom to z, keeping the point under (sx, sy) (px inside the stage box) where it is.
+  function zoomAt(z, sx, sy) {
+    const k = z / view.z;
+    view.x = sx - (sx - view.x) * k;
+    view.y = sy - (sy - view.y) * k;
+    view.z = z;
+    applyView();
+  }
+  // Slider: keep the selected corner (else the selected window's centre, else the middle of the view) under the same pixel.
+  function focusPoint() {
+    const w = sel();
+    const W = stageWrap.clientWidth;
+    const H = stageWrap.clientHeight;
+    const mid = [W / 2, H / 2];
+    if (!w) return mid;
+    const c = selCorner !== null ? w.quad[selCorner] : centroid(w.quad);
+    const sx = (c[0] / state.canvas.w) * W * view.z + view.x;
+    const sy = (c[1] / state.canvas.h) * H * view.z + view.y;
+    return sx >= 0 && sx <= W && sy >= 0 && sy <= H ? [sx, sy] : mid;
+  }
+
   function pxScale() {
-    return state.canvas.w / (overlay.clientWidth || state.canvas.w);
+    return state.canvas.w / (overlay.clientWidth || state.canvas.w) / view.z;
   }
 
   function renderOverlay() {
@@ -427,9 +466,62 @@
   overlay.addEventListener('pointerup', endDrag);
   overlay.addEventListener('pointercancel', endDrag);
 
+  $('viewZoom').addEventListener('input', (e) => {
+    const [sx, sy] = focusPoint();
+    zoomAt(Number(e.target.value) / 100, sx, sy);
+  });
+  $('viewZoomFit').addEventListener('click', () => {
+    view.z = 1;
+    view.x = view.y = 0;
+    applyView();
+  });
+  // Move the zoomed view: Space + drag, or the middle button (captured before any window/corner handler sees it).
+  let spaceDown = false;
+  let panDrag = null;
+  addEventListener('keydown', (e) => {
+    if (e.code === 'Space' && !/^(INPUT|SELECT|TEXTAREA|BUTTON)$/.test((e.target || {}).tagName || '')) {
+      spaceDown = true;
+      if (view.z > 1) e.preventDefault();
+    }
+  });
+  addEventListener('keyup', (e) => {
+    if (e.code === 'Space') spaceDown = false;
+  });
+  overlay.addEventListener(
+    'pointerdown',
+    (e) => {
+      if (!(e.button === 1 || (spaceDown && e.button === 0)) || view.z === 1) return;
+      e.preventDefault();
+      e.stopPropagation();
+      panDrag = { x: e.clientX, y: e.clientY, vx: view.x, vy: view.y };
+      stageWrap.classList.add('panning');
+      overlay.setPointerCapture(e.pointerId);
+    },
+    true
+  );
+  overlay.addEventListener('pointermove', (e) => {
+    if (!panDrag) return;
+    view.x = panDrag.vx + (e.clientX - panDrag.x);
+    view.y = panDrag.vy + (e.clientY - panDrag.y);
+    applyView();
+  });
+  const endPan = () => {
+    panDrag = null;
+    stageWrap.classList.remove('panning');
+  };
+  overlay.addEventListener('pointerup', endPan);
+  overlay.addEventListener('pointercancel', endPan);
+
   overlay.addEventListener(
     'wheel',
     (e) => {
+      if (e.ctrlKey) {
+        // trackpad pinch / Ctrl + wheel: zoom the view around the cursor
+        e.preventDefault();
+        const r = stageWrap.getBoundingClientRect();
+        zoomAt(Math.min(8, Math.max(1, view.z * Math.pow(1.01, -e.deltaY))), e.clientX - r.left, e.clientY - r.top);
+        return;
+      }
       const w = sel();
       if (!w) return;
       e.preventDefault();
@@ -1455,7 +1547,7 @@
     });
   }
 
-  addEventListener('resize', renderOverlay);
+  addEventListener('resize', applyView);
   loadPreview(true);
   connect();
   initPort2();

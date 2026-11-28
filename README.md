@@ -15,6 +15,7 @@ Built for Halloween rear-projection onto small windows, but works for any multi-
   (playlist / single clip / once), shuffle.
 - **Independent sources**: each window has its own playlist of uploaded clips or `http(s)` video URLs.
 - **Appearance**: fit (crop/letterbox/stretch), opacity, brightness, flip H/V, stacking order.
+- **View zoom**: a *Zoom* slider under the preview (also Ctrl + wheel or a trackpad pinch) magnifies the preview up to 8x to place corners precisely, without changing any window. Hold Space and drag, or drag with the middle button, to move the zoomed view; *Fit* goes back.
 - **Masks**: cut a window's picture to a polygon (rectangle, ellipse, triangle or your own points, up to 64) so it does not spill outside the surface. The shape follows the keystone; *Invert* hides the inside instead.
 - **Master / follower (experimental, off by default)**: a window can wait and start from its first clip when another window reaches a given time (for instance 9:24 of the master's clip). Its own loop mode says whether it then plays once, loops the clip or the list; an optional *Stop at* ends it by time. Same output only. Switch it on in the *Master / follower* card; while it is off nothing changes.
 - **Scenes**: save every window's playlist, playback and appearance (and blackout) as a named scene, apply with one click or over HTTP. Geometry/keystone is never part of a scene, so switching scenes can't break alignment.
