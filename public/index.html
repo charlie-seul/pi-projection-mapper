@@ -144,6 +144,24 @@
         <button id="mEllipse">Ellipse</button>
         <button id="mTri">Triangle</button>
       </div>
+      <div id="syncBox" hidden>
+        <h3>Follow a master <span class="muted">experimental</span></h3>
+        <div class="row">
+          <label>Follows <select id="wSyncMaster"></select></label>
+          <label title="Only react while the master plays this clip">Clip <select id="wSyncItem"></select></label>
+        </div>
+        <div class="row" id="wSyncRow">
+          <label title="Starts when the master's clock reaches this time (m:ss or h:mm:ss)">Start at <input id="wSyncAt" class="num" placeholder="9:24"></label>
+          <button id="wSyncNow" title="Use the master's current time">⏱ Now</button>
+          <label title="Optional: stop at this time of the master (empty = never)">Stop at <input id="wSyncStop" class="num" placeholder="—"></label>
+        </div>
+        <div class="row" id="wSyncRow2">
+          <label class="chk"><input type="checkbox" id="wSyncHideW"> Hidden before start</label>
+          <label class="chk"><input type="checkbox" id="wSyncHideD"> Hidden when finished</label>
+        </div>
+        <div class="muted" id="wSyncState"></div>
+        <div class="muted">What it does at its end follows this window's loop mode (once / clip / list).</div>
+      </div>
       <div class="muted" id="mHelp" hidden>Drag a point to move it · click an edge to add a point · double-click (or Alt-click) a point to remove it</div>
 
       <h3>Geometry</h3>
@@ -244,6 +262,14 @@
         <button id="sysShutdown" class="danger" title="Shut the Raspberry Pi down cleanly (safe to unplug afterwards)">⏻ Shutdown</button>
       </div>
     </div>
+
+    <details class="card" id="syncCard">
+      <summary><h2 style="display:inline">Master / follower</h2> <span class="muted">experimental</span></summary>
+      <div class="row">
+        <label class="chk" title="Off: every window plays on its own, exactly as before"><input type="checkbox" id="syncOn"> Enable master / follower</label>
+      </div>
+      <div class="muted">A follower window waits, then starts when a master window reaches a chosen time. Choose the master and the time in the follower's own panel (section "Follow a master"). Same output only; ignored in span mode.</div>
+    </details>
 
     <details class="card" id="spanCard" hidden>
       <summary><strong>Span · 2 projectors</strong> <span class="pill">experimental</span></summary>

@@ -46,6 +46,7 @@ function defaultWindow(n = 1) {
     showOutline: false,
     mire: 'off',
     mask: defaultMask(),
+    sync: defaultSync(),
     lockRatio: true, // pulling corners keeps the picture's proportions (see Homography.constrainCorner)
   };
 }
@@ -68,6 +69,26 @@ function sanitizeMask(m) {
   return { enabled: m.enabled === true && pts.length >= 3, invert: m.invert === true, points: pts.length >= 3 ? pts : d.points };
 }
 
+// EXPERIMENTAL master/follower. A follower window waits, then starts from its first clip when its master window reaches
+// `at` seconds (in `masterItem`, or in any clip when empty). `stopAt` > `at` ends it by time (0 = never). Loop mode
+// decides what happens at its own end. Only used while the global switch state.sync.enabled is on; never part of a scene.
+function defaultSync() {
+  return { master: '', masterItem: '', at: 0, stopAt: 0, hideWaiting: true, hideDone: true };
+}
+
+function sanitizeSync(sy) {
+  sy = sy && typeof sy === 'object' ? sy : {};
+  const t = (v) => Math.round(num(v, 0, 0, 86400) * 10) / 10;
+  return {
+    master: String(sy.master || '').slice(0, 40),
+    masterItem: String(sy.masterItem || '').slice(0, 300),
+    at: t(sy.at),
+    stopAt: t(sy.stopAt),
+    hideWaiting: sy.hideWaiting !== false,
+    hideDone: sy.hideDone !== false,
+  };
+}
+
 function sanitizeQuad(q, fallback) {
   if (!Array.isArray(q) || q.length !== 4) return fallback;
   const out = q.map((p) => (Array.isArray(p) && p.length === 2 ? [num(p[0], 0), num(p[1], 0)] : null));
@@ -77,8 +98,11 @@ function sanitizeQuad(q, fallback) {
 function sanitizeWindow(w) {
   const d = defaultWindow();
   const size = w.size || {};
+  const id = String(w.id || d.id);
+  const sync = sanitizeSync(w.sync);
+  if (sync.master === id) sync.master = ''; // a window cannot follow itself
   return {
-    id: String(w.id || d.id),
+    id,
     name: String(w.name ?? d.name).slice(0, 60),
     enabled: w.enabled !== false,
     size: { w: num(size.w, d.size.w, 16, 8192), h: num(size.h, d.size.h, 16, 8192) },
@@ -99,6 +123,7 @@ function sanitizeWindow(w) {
     showOutline: !!w.showOutline,
     mire: MIRES.includes(w.mire) ? w.mire : 'off',
     mask: sanitizeMask(w.mask),
+    sync,
     lockRatio: w.lockRatio !== false,
   };
 }
@@ -175,6 +200,7 @@ function defaultState() {
     canvas: { w: 1920, h: 1080 },
     blackout: false,
     showGrid: false,
+    sync: { enabled: false }, // EXPERIMENTAL master/follower switch: off, windows play exactly as before
     player: defaultPlayer(),
     // EXPERIMENTAL "span": one wide canvas shared by both projectors (see docs). Off by default, costs nothing when off.
     // panelW = pixel width of one projector; overlap = width of the blended strip; prevCanvas = canvas to restore;
@@ -218,6 +244,7 @@ function sanitizeState(s) {
     canvas: { w: num(c.w, d.canvas.w, 320, 8192), h: num(c.h, d.canvas.h, 240, 8192) },
     blackout: !!s.blackout,
     showGrid: !!s.showGrid,
+    sync: { enabled: !!(s.sync && s.sync.enabled) },
     span: sanitizeSpan(s.span),
     player: sanitizePlayer(s.player),
     windows: (Array.isArray(s.windows) ? s.windows : []).map(sanitizeWindow),
@@ -226,7 +253,7 @@ function sanitizeState(s) {
 }
 
 module.exports = {
-  sanitizeMask, defaultMask,
+  sanitizeMask, defaultMask, sanitizeSync, defaultSync,
   defaultState, defaultWindow, sanitizeState, sanitizeSpan, sanitizePlayer, sanitizeWindow, rectQuad,
   VIDEO_EXT, IMAGE_EXT, MEDIA_EXT,
   sanitizeScene, captureScene, applyScene, findScene,

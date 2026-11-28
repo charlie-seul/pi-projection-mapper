@@ -283,6 +283,80 @@
       : `polygon(${pts.join(', ')})`;
   }
 
+  // ---- EXPERIMENTAL master/follower ------------------------------------------------------------------------------
+  // A follower window (w.sync.master = another window of this output) sits still at its first clip until the master's
+  // clock reaches w.sync.at, then plays; its own loop mode says what happens at its end. All of it is inert unless the
+  // global switch is on, and off in span mode. rec.sy is null for a window that is not following anything.
+  const syncSwitch = () => !!(global.sync && global.sync.enabled) && !(global.span && global.span.enabled);
+  function syncMaster(rec) {
+    const sy = rec.w.sync;
+    if (!syncSwitch() || !sy || !sy.master || sy.master === rec.w.id) return null;
+    const m = wins.get(sy.master);
+    return m && m !== rec ? m : null;
+  }
+  const syncActive = (rec) => !!syncMaster(rec);
+  const syncHeld = (rec) => !!rec.sy && rec.sy.state !== 'run'; // waiting or finished: stays paused
+  const clock = (rec) => (rec.isImage ? imageStatus(rec).time : rec.video.currentTime || 0);
+
+  function syncShow(rec) {
+    const sy = rec.sy;
+    const hide = !!sy && ((sy.state === 'wait' && rec.w.sync.hideWaiting) || (sy.state === 'done' && rec.w.sync.hideDone));
+    rec.el.style.visibility = hide ? 'hidden' : '';
+  }
+  function syncRewind(rec) {
+    if (rec.idx !== 0) {
+      rec.idx = 0;
+      loadCurrent(rec);
+    } else if (rec.isImage) {
+      restartImage(rec);
+    } else {
+      try { rec.video.currentTime = 0; } catch (e) { /* not loaded yet */ }
+    }
+  }
+  function syncSet(rec, state) {
+    if (!rec.sy) rec.sy = { state, prevT: 0, key: '' };
+    rec.sy.state = state;
+    if (state !== 'done') syncRewind(rec); // waiting and running both begin on the first clip, from the start
+    applyPlayback(rec);
+    syncShow(rec);
+  }
+  function syncRelease(rec) {
+    rec.sy = null;
+    rec.el.style.visibility = '';
+    applyPlayback(rec);
+  }
+
+  function syncTick() {
+    for (const rec of wins.values()) {
+      const m = syncMaster(rec);
+      if (!m) {
+        if (rec.sy) syncRelease(rec);
+        continue;
+      }
+      if (!rec.sy) syncSet(rec, 'wait');
+      const cfg = rec.w.sync;
+      const sy = rec.sy;
+      const item = currentItem(m);
+      const t = clock(m);
+      const key = m.idx + '|' + item;
+      const jumped = key !== sy.key || t < sy.prevT - 0.5; // master changed clip, looped or was dragged back
+      sy.prevT = t;
+      sy.key = key;
+      if (cfg.masterItem && item !== cfg.masterItem) {
+        if (sy.state === 'done') syncSet(rec, 'wait'); // the master left the trigger clip: ready for its next pass
+        continue; // a follower that is running keeps going
+      }
+      if (sy.state !== 'wait' && (t < cfg.at - 0.3 || (jumped && t < cfg.at + 1.5))) {
+        syncSet(rec, 'wait'); // the master is back before the trigger point: re-arm
+      } else if (sy.state === 'wait' && t >= cfg.at && t < cfg.at + 1.5) {
+        syncSet(rec, 'run');
+      } else if (sy.state === 'run' && cfg.stopAt > cfg.at && t >= cfg.stopAt) {
+        syncSet(rec, 'done');
+      }
+    }
+  }
+  setInterval(syncTick, 100);
+
   function clearImageTimer(rec) {
     if (rec.imgTimer) clearTimeout(rec.imgTimer);
     rec.imgTimer = null;
@@ -291,7 +365,7 @@
   // Start or stop the photo's countdown to match the window state.
   function imageSync(rec) {
     const w = rec.w;
-    const active = w.playing && w.enabled && !rec.culled && !rec.follower;
+    const active = w.playing && w.enabled && !rec.culled && !rec.follower && !syncHeld(rec);
     if (!active) {
       if (rec.imgTimer) rec.imgLeft = Math.max(0, rec.imgLeft - (performance.now() - rec.imgT0)); // keep what is left
       clearImageTimer(rec);
@@ -369,6 +443,9 @@
   function onEnded(rec) {
     if (rec.follower) return; // span: the left output decides, we follow its clip index
     const { loopMode, playlist } = rec.w;
+    if (rec.sy && rec.sy.state === 'run' && loopMode === 'none' && rec.idx >= playlist.length - 1) {
+      return syncSet(rec, 'done'); // master/follower: played once, finished
+    }
     if (loopMode === 'none') {
       if (rec.idx < playlist.length - 1) advance(rec, 1);
       return;
@@ -394,7 +471,7 @@
       imageSync(rec);
       return;
     }
-    if (w.playing && w.enabled && !rec.culled) {
+    if (w.playing && w.enabled && !rec.culled && !syncHeld(rec)) {
       const p = v.play();
       if (p) p.catch(() => {});
     } else {
@@ -502,6 +579,12 @@
     rec.outline.style.display = w.showOutline ? 'block' : 'none';
     rec.label.textContent = w.name;
     renderMire(rec);
+    if (syncActive(rec)) {
+      if (!rec.sy) rec.sy = { state: 'wait', prevT: 0, key: '' }; // held from the start; syncTick rewinds and arms it
+    } else if (rec.sy) {
+      rec.sy = null;
+    }
+    syncShow(rec);
 
     const key = w.playlist.join('\n');
     if (key !== rec.listKey) {
@@ -644,6 +727,7 @@
           frames: q && !ph ? q.totalVideoFrames : 0,
           dropped: q && !ph ? q.droppedVideoFrames : 0,
           error: rec.lastError,
+          sy: rec.sy ? rec.sy.state : null,
         });
       }
       if (prec) {

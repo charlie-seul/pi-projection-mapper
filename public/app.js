@@ -176,6 +176,50 @@
     if (spanEditing()) drawSpanPanels(k);
   }
 
+  // ---- EXPERIMENTAL master/follower panel --------------------------------------------------------------------
+  const fmtT = (t) => {
+    t = Math.round((Number(t) || 0) * 10) / 10;
+    const h = Math.floor(t / 3600);
+    const m = Math.floor((t % 3600) / 60);
+    const sec = t - h * 3600 - m * 60;
+    const ss = (sec < 10 ? '0' : '') + (Number.isInteger(sec) ? sec : sec.toFixed(1));
+    return h ? `${h}:${String(m).padStart(2, '0')}:${ss}` : `${m}:${ss}`;
+  };
+  // "9:24", "1:02:03", "564" or "9:24.5" -> seconds; empty -> 0; junk -> null
+  const parseT = (str) => {
+    str = String(str).trim();
+    if (!str) return 0;
+    const parts = str.split(':');
+    if (parts.length > 3 || parts.some((p) => !/^\d+(\.\d+)?$/.test(p))) return null;
+    return parts.reduce((acc, p) => acc * 60 + Number(p), 0);
+  };
+  let syncOptsKey = '';
+  function syncPanelBox(w) {
+    const on = !!(state.sync && state.sync.enabled);
+    $('syncBox').hidden = !on;
+    if (!on) return;
+    const sy = w.sync || {};
+    const others = state.windows.filter((x) => x.id !== w.id);
+    const master = win(sy.master);
+    const key = JSON.stringify([w.id, others.map((x) => [x.id, x.name]), master ? master.playlist : []]);
+    if (key !== syncOptsKey) {
+      syncOptsKey = key;
+      $('wSyncMaster').replaceChildren(new Option('— nobody (plays on its own)', ''), ...others.map((x) => new Option(x.name, x.id)));
+      $('wSyncItem').replaceChildren(new Option('any clip', ''), ...(master ? master.playlist : []).map((n) => new Option(n.split('/').pop(), n)));
+    }
+    setVal('wSyncMaster', master ? sy.master : '');
+    setVal('wSyncItem', sy.masterItem || '');
+    $('wSyncItem').disabled = !master;
+    for (const id of ['wSyncRow', 'wSyncRow2']) $(id).hidden = !master;
+    if (document.activeElement !== $('wSyncAt')) setVal('wSyncAt', fmtT(sy.at));
+    if (document.activeElement !== $('wSyncStop')) setVal('wSyncStop', sy.stopAt ? fmtT(sy.stopAt) : '');
+    setVal('wSyncHideW', sy.hideWaiting !== false);
+    setVal('wSyncHideD', sy.hideDone !== false);
+    const st = status[w.id] && status[w.id].sy;
+    $('wSyncState').textContent = master ? { wait: '⏳ waiting for the master', run: '▶ playing', done: '■ finished' }[st] || '' : '';
+  }
+  const patchSync = (w, p) => patchWindow(w.id, { sync: { ...w.sync, ...p } });
+
   // ---- mask editor: the shape's points, drawn through the window's keystone ------------------------------------
   let maskEdit = false;
   const clamp01 = (v) => Math.min(1, Math.max(0, v));
@@ -561,6 +605,7 @@
     syncMireAll();
     $('showGrid').checked = state.showGrid;
     $('blackout').checked = state.blackout;
+    $('syncOn').checked = !!(state.sync && state.sync.enabled);
     if (document.activeElement !== $('canvasW')) $('canvasW').value = state.canvas.w;
     if (document.activeElement !== $('canvasH')) $('canvasH').value = state.canvas.h;
     renderOverlay();
@@ -691,6 +736,7 @@
     $('mHelp').hidden = !maskEdit;
     $('mTools').hidden = !mk.enabled;
     $('mEdit').disabled = !mk.enabled;
+    syncPanelBox(w);
     setVal('wW', w.size.w);
     setVal('wH', w.size.h);
     const r = (w.size.w / w.size.h).toFixed(3);
@@ -718,6 +764,7 @@
       $('nowPlaying').textContent = '';
       return;
     }
+    syncPanelBox(w);
     if (!seeking) $('seek').value = s.duration ? Math.round((s.time / s.duration) * 1000) : 0;
     $('timeLbl').textContent = `${fmt(s.time)} / ${fmt(s.duration)}`;
     const item = w.playlist[s.idx];
@@ -914,6 +961,26 @@
   });
 
   onWin('wFit', 'change', (w, el) => patchWindow(w.id, { fit: el.value }));
+  bind('syncOn', 'change', (e) => patchGlobal({ sync: { enabled: e.target.checked } }));
+  onWin('wSyncMaster', 'change', (w, el) => patchSync(w, { master: el.value, masterItem: '' }));
+  onWin('wSyncItem', 'change', (w, el) => patchSync(w, { masterItem: el.value }));
+  onWin('wSyncAt', 'change', (w, el) => {
+    const t = parseT(el.value);
+    if (t === null) return syncPanel();
+    patchSync(w, { at: t });
+  });
+  onWin('wSyncStop', 'change', (w, el) => {
+    const t = parseT(el.value);
+    if (t === null) return syncPanel();
+    patchSync(w, { stopAt: t });
+  });
+  onWin('wSyncNow', 'click', (w) => {
+    const m = win(w.sync && w.sync.master);
+    const st = m && status[m.id];
+    if (st) patchSync(w, { at: Math.round(st.time * 10) / 10, masterItem: m.playlist[st.idx] || w.sync.masterItem });
+  });
+  onWin('wSyncHideW', 'change', (w, el) => patchSync(w, { hideWaiting: el.checked }));
+  onWin('wSyncHideD', 'change', (w, el) => patchSync(w, { hideDone: el.checked }));
   onWin('mOn', 'change', (w, el) => {
     maskEdit = el.checked;
     setMask(w, { enabled: el.checked });
