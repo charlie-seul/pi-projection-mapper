@@ -50,12 +50,14 @@ Ton téléphone / ordinateur ──(réseau)──► Raspberry Pi ──(câble
 | Où | Ce que c'est |
 |---|---|
 | **En-tête** | `▶ All` / `⏸ All` (tout lancer / tout mettre en pause), `Grid`, `Blackout`, `Mire`, `Open output` |
-| **Grande zone noire (à gauche)** | L'**aperçu** de ce que le projecteur affiche. C'est là que tu déplaces et déformes tes fenêtres. |
-| **Scenes** | Tes mémoires de situations (voir §9) |
-| **Windows** | La liste de tes fenêtres vidéo |
-| **Panneau de la fenêtre** | Les réglages de la fenêtre sélectionnée : *Playback*, *Source*, *Appearance*, *Geometry* |
-| **Media** | Ta bibliothèque de vidéos |
-| **Raspberry Pi** | Température, IP, son, boutons Reboot / Shutdown (voir §12) |
+| **Grande zone noire (à gauche)** | L'**aperçu** de ce que le projecteur affiche. C'est là que tu déplaces et déformes tes fenêtres. Elle reste à l'écran quand tu fais défiler le panneau de droite. |
+| **Sous l'aperçu** | **Zoom** (voir §7.12), l'interrupteur **Simple mode**, **Precision**, **Live video** et la taille du **Canvas** |
+| **Panneau de droite, en 5 onglets** | Un seul onglet est affiché à la fois, pour que la page reste courte (le dernier onglet ouvert est retenu) : |
+| &nbsp;&nbsp;↳ **Scenes & windows** | Tes **scènes** (§9), la liste de tes **fenêtres**, et les réglages de la fenêtre sélectionnée : *Playback*, *Source*, *Appearance*, *Mask*, *Geometry* |
+| &nbsp;&nbsp;↳ **Simple mode** | Le lecteur plein écran, sans mapping (§7.9) |
+| &nbsp;&nbsp;↳ **Media** | Ta bibliothèque de vidéos et de photos |
+| &nbsp;&nbsp;↳ **Raspberry** | Température, IP, son, boutons Reboot / Shutdown (voir §12) |
+| &nbsp;&nbsp;↳ **Experimental** | Les fonctions pas finies, éteintes par défaut : **Master / follower** (§10.c) et **Span** (§10.b) |
 
 ---
 
@@ -69,6 +71,8 @@ Ton téléphone / ordinateur ──(réseau)──► Raspberry Pi ──(câble
 | **Playlist** | La liste des vidéos qu'une fenêtre joue l'une après l'autre. |
 | **Scène** | Une « photo » de ce qui joue et de l'apparence des fenêtres, qu'on rappelle d'un clic. |
 | **Mire** | Un motif de test affiché dans une fenêtre pour la caler (quadrillage, barres de couleur…). |
+| **Masque** (*Mask*) | Une forme qui découpe l'image d'une fenêtre : ce qui est hors de la forme n'est pas projeté (voir §7.11). |
+| **Maître / suiveur** (*Master / follower*) | Une fenêtre « suiveuse » attend, puis démarre quand une fenêtre « maître » atteint un temps choisi (expérimental, voir §10.c). |
 | **Blackout** | Noir total immédiat sur la sortie (utile si quelque chose se passe mal pendant un spectacle). |
 | **Fit** | Comment la vidéo remplit sa fenêtre : recadrée, avec bandes noires, ou étirée. |
 | **Port 1 / Port 2** | Les deux sorties HDMI du Pi. Chacune a sa propre page de réglage (voir §10). |
@@ -160,7 +164,7 @@ Dans la section **Playback** :
 ### 7.8 Changer l'apparence
 Dans la section **Appearance** : **Fit** (*Fill (crop)* recadre, *Fit (letterbox)* met des bandes noires, *Stretch* étire), **Flip H / Flip V** (miroir), **Opacity**, **Brightness**.
 
-### 7.9 Sans mapping : le lecteur plein écran (« Player »)
+### 7.9 Sans mapping : le lecteur plein écran (« Simple mode »)
 Si tu veux juste **une ou plusieurs vidéos en boucle, en plein écran, sans aucune déformation** (comme un lecteur vidéo basique), n'utilise pas les fenêtres : utilise l'onglet **Simple mode** dans le panneau de droite (ou l'interrupteur **Simple mode** sous l'aperçu, à côté du zoom). Ses boutons (lecture, pause, liste…) ne pilotent **que ce lecteur**, jamais tes fenêtres, et ils n'apparaissent que quand l'interrupteur **On** est allumé.
 
 1. Allume **On** dans la carte, puis choisis une vidéo de ta bibliothèque et clique **Add** (répète pour en ajouter plusieurs, ou colle une adresse `http(s)://`). Les boutons ↑ ↓ ✕ de la liste changent l'ordre ou retirent une vidéo, ▶ la lance tout de suite.
@@ -185,6 +189,36 @@ Tu peux mélanger des **photos** et des vidéos dans la liste d'une fenêtre ou 
 **Format de la fenêtre.** Comme pour une vidéo, la première photo ajoutée à une fenêtre droite et vide donne son format à la fenêtre (une photo en portrait donne une fenêtre en portrait).
 
 ---
+
+### 7.11 Découper l'image avec un masque
+Quand le format de la vidéo ne colle pas exactement à la forme de la surface, l'image **déborde**. Un **masque** découpe l'image selon une forme que tu dessines : tout ce qui est en dehors n'est pas projeté.
+
+1. Sélectionne la fenêtre, puis va à la section **Mask** (entre *Appearance* et *Geometry*).
+2. Allume **Mask on**. Choisis une forme de départ : **Rectangle**, **Ellipse** ou **Triangle**.
+3. Clique **✎ Edit shape** : la forme apparaît sur l'aperçu avec des **points blancs**.
+   - **glisse un point** pour le déplacer ;
+   - **clique sur un bord** pour ajouter un point à cet endroit (jusqu'à 64 points) ;
+   - **double-clic** sur un point (ou **Alt + clic**) pour le supprimer (il en reste toujours au moins 3).
+4. Clique **✓ Done editing** quand c'est bon. Le masque reste en place, tu peux l'éteindre et le rallumer avec **Mask on** sans perdre ta forme.
+5. **Invert** inverse l'effet : l'intérieur de la forme est caché au lieu de l'extérieur. Pratique pour « percer un trou » dans une image.
+
+**Bon à savoir :**
+- La forme est dessinée **sur la vidéo**, pas sur l'écran : si tu déformes ensuite les coins de la fenêtre, le masque suit la déformation.
+- Un masque ne s'étend jamais en dehors de la fenêtre : si tu veux plus de place, agrandis la fenêtre.
+- Les bords sont nets (pas de flou).
+- Le masque fait partie du **calage** de la fenêtre, comme ses coins : il n'est **pas** enregistré dans les scènes, donc changer de scène ne le modifie pas.
+- Les repères de calage (contour, mire) restent visibles en entier pour t'aider, même en dehors du masque.
+- Une fenêtre masquée est transparente en dehors de la forme : elle laisse voir les fenêtres placées dessous.
+
+### 7.12 Zoomer l'aperçu pour être précis
+Pour placer un coin au pixel près, **grossis l'aperçu** sans toucher à la fenêtre :
+
+- le curseur **Zoom** sous l'aperçu va de 100 % à 800 %. Le zoom se fait autour du coin sélectionné (sinon autour de la fenêtre sélectionnée) ;
+- **Fit** revient à l'image entière ;
+- pour **te déplacer** dans l'image zoomée : maintiens la touche **H** (ou **Espace**) et glisse, ou clique sur le bouton **✋ Move** (il reste actif jusqu'à ce que tu le recliques, pratique au trackpad), ou glisse avec le bouton du milieu de la souris ;
+- **Ctrl + molette** (ou un pincement au trackpad) zoome aussi, autour du pointeur.
+
+Le zoom ne change que **ce que tu vois** : les fenêtres, leurs coins et le projecteur ne bougent pas. La molette seule, elle, continue d'agrandir la fenêtre sélectionnée. À fort zoom, un déplacement de souris bouge le coin beaucoup moins : c'est ce qui rend le calage précis.
 
 ## 8. Les mires en détail
 
@@ -255,7 +289,7 @@ Bon à savoir :
 
 Si tes deux projecteurs sont **identiques** et placés **côte à côte**, tu peux afficher **une seule grande image** répartie sur les deux, avec un **fondu** dans la bande où elles se chevauchent (en anglais *edge blending*).
 
-1. Sur la page PORT 1, ouvre la carte **Span · 2 projectors** (en bas de la colonne de droite).
+1. Sur la page PORT 1, ouvre l'onglet **Experimental** et la carte **Span · 2 projectors**.
 2. **Projector width** : la largeur en pixels d'un projecteur (1920 pour du Full HD).
 3. **Overlap** : la largeur de la bande où les deux images se recouvrent (par exemple 200 à 300 pixels). 0 = pas de recouvrement ni de fondu.
 4. Coche **Enable span** puis **Apply**. Les deux écrans redémarrent (quelques secondes de noir).
@@ -279,6 +313,33 @@ Limites connues :
 
 **Coût :** quand il est allumé, c'est la même charge que PORT 2 allumé (deux Chromium). Une vidéo visible sur les deux projecteurs est décodée **deux fois**. Les vidéos qui ne sont que sur un projecteur ne sont jouées que par celui-là.
 
+### 10.c Expérimental : maître et suiveur (« Master / follower »)
+
+> **Expérimental.** Éteint par défaut. Tant que l'interrupteur est éteint, **rien ne change** : toutes tes fenêtres jouent chacune de leur côté, exactement comme avant, et la section de réglage n'apparaît même pas.
+
+L'idée : une fenêtre **maître** joue sa vidéo, et une fenêtre **suiveuse** **attend**, puis **démarre toute seule** quand le maître atteint un moment que tu as choisi (par exemple 9 min 24 s). Utile pour déclencher une image au bon instant d'une longue vidéo, sans rien lancer à la main.
+
+**Mise en place :**
+1. Crée tes fenêtres (par exemple A et B) et mets une vidéo dans chacune. A sera le maître, B la suiveuse.
+2. Onglet **Experimental** : allume **Enable master / follower**.
+3. Onglet **Scenes & windows** : sélectionne B. Une section **Follow a master** est apparue.
+4. **Follows** : choisis A. (« nobody » = B joue toute seule, comme d'habitude.)
+5. **Clip** : *any clip*, ou une vidéo précise de la liste de A. B ne réagit alors que quand A joue **cette** vidéo.
+6. **Start at** : le moment du maître où B démarre, au format `9:24` (ou `1:02:03` pour une heure). Le bouton **⏱ Now** reprend le temps actuel de A : lance A, mets-la en pause au bon moment, clique **⏱ Now**.
+7. **Stop at** (facultatif) : un moment où B s'arrête, même si sa vidéo n'est pas finie. Vide = jamais.
+8. **Hidden before start** / **Hidden when finished** : B est invisible tant qu'elle n'a pas démarré, et/ou une fois terminée. Décoche pour qu'elle reste affichée (sur sa première image avant le départ, sur sa dernière image à la fin).
+
+**Ce que fait B ensuite** dépend de son réglage **Loop** (§7.7), comme n'importe quelle fenêtre : *Play once* (elle joue une fois, puis s'arrête et se cache), *Single clip* (elle répète sa vidéo), *Playlist* (elle enchaîne sa liste).
+
+**Quand le maître recommence** (il boucle, ou tu le ramènes en arrière avant le moment choisi), B se **remet en attente** à sa première vidéo et repartira au prochain passage. Si tu as choisi une **vidéo précise** dans **Clip** et que le maître passe à une autre, B continue tranquillement ce qu'elle joue. Avec *any clip*, au contraire, chaque nouvelle vidéo du maître compte comme un nouveau départ : B se remet en attente.
+
+**Limites à connaître :**
+- Le maître et la suiveuse doivent être sur **la même sortie** (pas de lien entre PORT 1 et PORT 2).
+- Désactivé pendant le mode *Span*.
+- Le suivi se fait par fenêtre, pas par scène : le choix du maître n'est **pas** enregistré dans les scènes.
+- Le déclenchement vérifie le temps du maître environ 10 fois par seconde : compte une précision d'un dixième de seconde, pas à l'image près.
+- Si tu supprimes la fenêtre maître, la suiveuse joue de nouveau toute seule.
+
 ## 11. Le son
 
 - Les fenêtres sont **muettes par défaut**. Pour entendre une vidéo, décoche **Mute** dans le panneau de la fenêtre.
@@ -293,7 +354,7 @@ Limites connues :
 
 ## 12. Surveiller et éteindre le Pi
 
-La carte **Raspberry Pi** (en bas de la colonne de droite) affiche, en direct :
+L'onglet **Raspberry** (carte **Raspberry Pi**) affiche, en direct :
 
 - le nom et l'**adresse IP** du Pi ;
 - l'état de chaque **sortie HDMI** (*connected* avec la résolution, ou *disconnected*) ;
