@@ -1433,6 +1433,8 @@
     const blocked = spanIsOn();
     $('plOn').checked = p.enabled && !blocked;
     $('plOn').disabled = blocked;
+    $('plOnQuick').checked = $('plOn').checked;
+    $('plOnQuick').disabled = blocked;
     // The controls below drive the fullscreen player only, never the mapped windows: show them only while it is on.
     $('plBody').hidden = !p.enabled || blocked;
     const ol = $('plList');
@@ -1481,6 +1483,7 @@
   }
   function initPlayer() {
     bind('plOn', 'change', () => setPlayer({ enabled: $('plOn').checked }));
+    bind('plOnQuick', 'change', (e) => setPlayer({ enabled: e.target.checked }));
     bind('plAdd', 'click', () => {
       const v = $('plPick').value;
       if (v) setPlayer({ playlist: [...player().playlist, v] });
@@ -1580,4 +1583,21 @@
   initWifi();
   initSpan();
   initPlayer();
+
+  // ---- tabs ------------------------------------------------------------------------------------------------
+  const TABS = ['map', 'player', 'media', 'pi', 'exp'];
+  function showTab(name) {
+    if (!TABS.includes(name)) name = 'map';
+    document.body.dataset.tab = name;
+    document.querySelectorAll('#tabs .tab').forEach((b) => {
+      const on = b.dataset.go === name;
+      b.classList.toggle('on', on);
+      b.setAttribute('aria-selected', on);
+    });
+    try { localStorage.setItem('pm.tab', name); } catch (e) { /* private mode */ }
+  }
+  document.querySelectorAll('#tabs .tab').forEach((b) => b.addEventListener('click', () => showTab(b.dataset.go)));
+  let savedTab = 'map';
+  try { savedTab = localStorage.getItem('pm.tab') || 'map'; } catch (e) { /* ignore */ }
+  showTab(savedTab);
 })();

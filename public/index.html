@@ -39,15 +39,16 @@
         <svg id="overlay" xmlns="http://www.w3.org/2000/svg"></svg>
       </div>
     </div>
-    <div class="row hint">
-      <span>Drag a window to move, drag a corner to keystone. Arrow keys nudge the selected corner (Shift = 10px). Mouse wheel scales. Hold Cmd/Ctrl (or tick Precision) for fine moves.</span>
-      <div class="spacer"></div>
+    <div class="hint muted">Drag a window to move, drag a corner to keystone. Arrow keys nudge the selected corner (Shift = 10px). Mouse wheel scales the window. Hold Cmd/Ctrl (or tick Precision) for fine moves.</div>
+    <div class="row stageTools">
       <label class="zoomCtl" title="Magnify the preview to place corners precisely. This only changes the view, never the windows. Move the view: hold H (or Space) and drag, or use the ✋ Move button, or the middle button. Ctrl + wheel (or a trackpad pinch) zooms too.">Zoom
         <input type="range" id="viewZoom" min="100" max="800" step="5" value="100">
         <span id="viewZoomLbl" class="mono">100%</span>
         <button id="viewHand" title="Hand tool: drag to move the zoomed view. Same as holding H or Space while dragging.">✋ Move</button>
         <button id="viewZoomFit" title="Back to the whole picture">Fit</button>
       </label>
+      <label class="chk" id="plQuickBox" title="Play a plain fullscreen video list on this output, no mapping (same switch as the Player tab). Your mapped windows are paused and hidden while it is on."><input type="checkbox" id="plOnQuick"> Fullscreen player</label>
+      <div class="spacer"></div>
       <label class="chk" title="Fine adjustment: the mouse moves corners and windows about 7 times less. Same as holding Cmd (Mac) or Ctrl while dragging."><input type="checkbox" id="precision"> Precision</label>
       <label class="chk"><input type="checkbox" id="livePreview" checked> Live video</label>
       <label>Canvas
@@ -58,7 +59,14 @@
   </section>
 
   <aside id="panel">
-    <div class="card">
+    <nav id="tabs" role="tablist" aria-label="Control panel sections">
+      <button class="tab" role="tab" data-go="map" title="Scenes, windows and the selected window's settings">Windows</button>
+      <button class="tab" role="tab" data-go="player" title="Plain fullscreen player, no mapping">Player</button>
+      <button class="tab" role="tab" data-go="media" title="Uploaded clips and photos">Media</button>
+      <button class="tab" role="tab" data-go="pi" title="Raspberry Pi status, audio, reboot">Raspberry</button>
+      <button class="tab" role="tab" data-go="exp" title="Experimental: master / follower, span">Experimental</button>
+    </nav>
+    <div class="card" data-tab="map">
       <div class="row">
         <h2>Scenes</h2><div class="spacer"></div>
         <input id="sceneName" placeholder="Scene name" class="grow">
@@ -68,7 +76,7 @@
       <div class="muted" id="sceneHelp">Trigger from anywhere: <code>/api/scenes/&lt;name&gt;/apply</code> (GET or POST)</div>
     </div>
 
-    <div class="card">
+    <div class="card" data-tab="map">
       <div class="row">
         <h2>Windows</h2><div class="spacer"></div>
         <button id="addWin">+ Add window</button>
@@ -76,7 +84,7 @@
       <ul id="winList"></ul>
     </div>
 
-    <div id="winPanel" class="card hidden">
+    <div id="winPanel" class="card hidden" data-tab="map">
       <div class="row">
         <input id="wName" class="grow" placeholder="Name">
         <label class="chk"><input type="checkbox" id="wEnabled"> On</label>
@@ -192,7 +200,7 @@
       <pre id="corners" class="mono muted"></pre>
     </div>
 
-    <div class="card" id="playerCard">
+    <div class="card" id="playerCard" data-tab="player">
       <div class="row">
         <h2>Fullscreen player</h2><span class="muted">no mapping</span><div class="spacer"></div>
         <label class="chk" title="Play a plain fullscreen video list on this output, like a basic media player. Your mapped windows are paused and hidden while it is on."><input type="checkbox" id="plOn"> On</label>
@@ -230,7 +238,7 @@
       <div id="plNote" class="muted"></div>
     </div>
 
-    <div class="card">
+    <div class="card" data-tab="media">
       <div class="row">
         <h2>Media</h2><div class="spacer"></div>
         <button id="upBtn">⬆ Upload</button>
@@ -240,7 +248,7 @@
       <ul id="mediaList"></ul>
     </div>
 
-    <div class="card" id="sysCard">
+    <div class="card" id="sysCard" data-tab="pi">
       <div class="row">
         <h2>Raspberry Pi</h2><div class="spacer"></div>
         <span id="sysTemp" class="pill" title="CPU temperature">–</span>
@@ -271,7 +279,7 @@
       </div>
     </div>
 
-    <details class="card" id="syncCard">
+    <details class="card" id="syncCard" data-tab="exp">
       <summary><h2 style="display:inline">Master / follower</h2> <span class="muted">experimental</span></summary>
       <div class="row">
         <label class="chk" title="Off: every window plays on its own, exactly as before"><input type="checkbox" id="syncOn"> Enable master / follower</label>
@@ -279,7 +287,7 @@
       <div class="muted">A follower window waits, then starts when a master window reaches a chosen time. Choose the master and the time in the follower's own panel (section "Follow a master"). Same output only; ignored in span mode.</div>
     </details>
 
-    <details class="card" id="spanCard" hidden>
+    <details class="card" id="spanCard" data-tab="exp" hidden>
       <summary><strong>Span · 2 projectors</strong> <span class="pill">experimental</span></summary>
       <p class="muted">One wide canvas shown by both outputs side by side, with an optional blended overlap. Not fully tested on
         real projectors yet. Off by default; it uses nothing while off. Turning it on restarts both displays; turning it

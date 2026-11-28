@@ -172,3 +172,22 @@ ul, ol { list-style: none; margin: 8px 0; padding: 0; }
   button:hover, .btn:hover { transform: none; }
 }
 button.on { background: var(--accent, #ff7a1f); color: #000; }
+
+/* ---- tabs: the side panel shows one section at a time, so the map stays in view ---- */
+#tabs { display: flex; gap: 4px; position: sticky; top: 52px; z-index: 6; padding: 6px 0; margin: 0 0 8px; background: var(--bg); overflow-x: auto; }
+#tabs .tab { flex: 1 1 auto; white-space: nowrap; padding: 6px 7px; font-size: 12px; }
+#tabs .tab.on { background: var(--accent); color: var(--accent-ink); border-color: var(--accent); }
+body:not([data-tab]) #panel > [data-tab]:not([data-tab="map"]),
+body[data-tab="map"] #panel > [data-tab]:not([data-tab="map"]),
+body[data-tab="player"] #panel > [data-tab]:not([data-tab="player"]),
+body[data-tab="media"] #panel > [data-tab]:not([data-tab="media"]),
+body[data-tab="pi"] #panel > [data-tab]:not([data-tab="pi"]),
+body[data-tab="exp"] #panel > [data-tab]:not([data-tab="exp"]) { display: none; }
+.hint { font-size: 12px; margin: 8px 0 0; }
+.stageTools { margin-top: 6px; }
+@media (min-width: 901px) {
+  #stageCol { position: sticky; top: 64px; } /* the map stays on screen while the panel scrolls */
+}
+@media (max-width: 900px) {
+  #tabs { top: 0; }
+}
