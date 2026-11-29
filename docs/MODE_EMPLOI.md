@@ -424,5 +424,6 @@ Le pointeur est **invisible** sur les projecteurs. Tu pilotes tout depuis la pag
 - **Sécurité** : le mot de passe circule en clair sur ton réseau (HTTP) : il tient à l'écart les curieux et les pages web étrangères, pas un pirate qui écoute le réseau. Garde le Pi sur un réseau de confiance et ne l'expose pas sur internet.
 - **Sauvegarde** : tes réglages sont dans `data/state.json` et tes vidéos dans `media/` (dans le dossier du projet sur le Pi). Pour sauvegarder, copie ces deux éléments.
 - **Installer un nouveau Pi** : voir le [README](../README.md) (une seule commande, `scripts/install.sh`).
+- **Alléger un Pi qui ne fait que projeter** : `sudo scripts/optimize.sh` (facultatif ; `--dry-run` pour voir sans rien changer). Il coupe ce qui ne sert pas ici : le partage de fichiers Samba, le Bluetooth, les mises à jour automatiques (plus de mise à jour surprise pendant une projection : à toi de les lancer) et l'économie d'énergie du Wi-Fi. Le processeur est déjà en mode performance. Sans redémarrage, sûr à relancer.
 
 > **État des tests :** ce guide a été écrit avant les premiers essais avec de vrais écrans. Si une étape ne se passe pas comme décrit (détection HDMI, son HDMI, fluidité de plusieurs vidéos), c'est utile de le noter : le comportement réel prime sur ce texte.

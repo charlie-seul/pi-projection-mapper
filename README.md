@@ -51,6 +51,9 @@ It installs Node.js, Chromium, ffmpeg and an audio server (PipeWire), runs the s
 output as systemd services, and on Lite sets up a minimal labwc session (no desktop needed). Re-running is safe
 (do it after a `git pull`).
 
+For a Pi that only projects, `sudo scripts/optimize.sh` (optional, `--dry-run` to preview) turns off what it never uses:
+Samba, Bluetooth, the automatic apt update timers and Wi-Fi power saving. The CPU is already on the `performance` governor.
+
 - Control UI: `http://<hostname>.local:3000/` (**PORT 1**). Flip **Port 2** there to start a second, independent
   output with its own page `http://<hostname>.local:3001/` (**PORT 2**). It stays off until you switch it on.
 - **Photos:** JPG, PNG, WebP, GIF and AVIF can sit in any playlist next to videos, each shown for *Seconds per photo*
