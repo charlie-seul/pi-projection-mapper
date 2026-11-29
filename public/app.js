@@ -1185,8 +1185,8 @@
           tag.textContent = label;
           tag.className = 'pill portTag ' + label.toLowerCase().replace(/\s+/g, '');
           tag.hidden = false;
-          document.title = `${label} · ${document.title}`;
         }
+        if (info.title) document.title = `${info.title} · Control`;
         if (!info.port2Control) return;
         box.hidden = false;
         paint(info);

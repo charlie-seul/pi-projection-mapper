@@ -184,8 +184,11 @@ function port2Active(cb) {
 }
 
 app.get('/api/instance', (_req, res) => {
-  if (!PORT2_CONTROL) return res.json({ label: INSTANCE_LABEL, port2Control: false });
-  port2Active((on) => res.json({ label: INSTANCE_LABEL, port2Control: true, port2Enabled: on, port2Port: PORT2_PORT }));
+  // title = "<pi name> · Port 1|2": lets you tell the outputs apart on screen and in the browser tab.
+  const host = os.hostname();
+  const title = `${host} · ${INSTANCE_LABEL || 'Port 1'}`;
+  if (!PORT2_CONTROL) return res.json({ label: INSTANCE_LABEL, host, title, port2Control: false });
+  port2Active((on) => res.json({ label: INSTANCE_LABEL, host, title, port2Control: true, port2Enabled: on, port2Port: PORT2_PORT }));
 });
 
 // POST /api/port2/on | /api/port2/off  (persists across reboots: enable/disable --now)

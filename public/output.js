@@ -743,3 +743,6 @@
     }, 500);
   }
 })();
+
+// Tab/window title = "<pi name> · Port 1|2 · Output", so each screen is identifiable on a multi-Pi setup.
+fetch('/api/instance').then((r) => r.json()).then((i) => { if (i && i.title) document.title = `${i.title} · Output`; }).catch(() => {});
